@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@theme {
+  /* Brand — sampled from the bakery's existing POS dashboard */
+  --color-accent: #763749;
+  --color-accent-hover: #632c3d;
+  --color-accent-muted: #a86b7b;
+  --color-accent-tint: #f3e7ea;
+
+  --color-gold: #f2b705;
+  --color-warning: #b7791f;
+  --color-warning-tint: #fdf1dd;
+  --color-danger: #b3423f;
+  --color-danger-tint: #fbe9e8;
+  --color-success: #3f7d52;
+  --color-info: #2f75b8;
+  --color-info-tint: #e4eef8;
+  --color-success-tint: #e8f3ea;
+
+  --color-bg: #f7f7f7;
+  --color-surface: #ffffff;
+  --color-border: #e7e2d9;
+  --color-border-subtle: #ececec;
+
+  --color-text: #182130;
+  --color-text-muted: #6b7280;
+  --color-text-faint: #9ca3af;
+
+  --font-sans: "Roboto", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* 4px spacing scale is Tailwind's default (1 = 4px) — no override needed */
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border-subtle);
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tailwind v4 resets buttons to the default cursor; every clickable thing gets the pointer. */
+  button:not(:disabled),
+  a[href],
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='file']:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='menuitem']:not([data-disabled]),
+  [role='tab']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  [aria-disabled='true'],
+  [role='menuitem'][data-disabled] {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* The order print sheet is only visible on paper; the app is hidden while printing. */
+#print-root {
+  display: none;
+  /* Keep the tinted alert and image placeholders on paper. */
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+@page {
+  size: letter;
+  margin: 0.5in;
+}
+
+/* The detailed receipt prints on A4 (Chrome/Edge honour named pages; others fall back to the default). */
+@page a4 {
+  size: A4;
+  margin: 12mm;
+}
+
+.a4-page {
+  page: a4;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  /* Hide the app and anything portaled next to it (dialogs, tooltips); only the sheet prints. */
+  .no-print,
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block;
+  }
+}
+
+@keyframes support-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.support-panel-in {
+  animation: support-panel-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support-panel-in {
+    animation: none;
+  }
+}

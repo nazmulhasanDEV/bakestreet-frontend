@@ -1,0 +1,30 @@
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { AppShell } from '@/components/layout/AppShell'
+import { CustomerProfile } from '@/pages/CustomerProfile'
+import { Dashboard } from '@/pages/Dashboard'
+import { OrderDetails } from '@/pages/OrderDetails'
+import { Orders } from '@/pages/Orders'
+
+const DevPanel =
+  import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true' ? lazy(() => import('@/components/dev/DevPanel')) : null
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Dashboard />} />
+          <Route path="orders" element={<Orders />} />
+          <Route path="orders/:id" element={<OrderDetails />} />
+          <Route path="customers/:id" element={<CustomerProfile />} />
+        </Route>
+      </Routes>
+      {DevPanel ? (
+        <Suspense fallback={null}>
+          <DevPanel />
+        </Suspense>
+      ) : null}
+    </BrowserRouter>
+  )
+}

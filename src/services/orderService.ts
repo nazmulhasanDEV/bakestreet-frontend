@@ -1,0 +1,77 @@
+import { apiRequest } from '@/services/http'
+import type {
+  ListOrdersParams,
+  OrderDetailResponse,
+  MessagingSettings,
+  ReceiptChannel,
+  SendReceiptResponse,
+  StorePolicy,
+  ListOrdersResponse,
+  OrderFilterOptions,
+  OrderFilters,
+  OrderResponse,
+  PrintingSettings,
+  PrintLayout,
+  UpcomingDaysResponse,
+} from '@/types/orders'
+
+const PAGE_SIZE = 20
+
+function filterParams(filters: Partial<OrderFilters>, params = new URLSearchParams()) {
+  for (const key of ['type', 'fulfillment', 'store', 'status'] as const) {
+    const values = filters[key]
+    if (values && values.length > 0) params.set(key, values.join(','))
+  }
+  return params
+}
+
+export const orderService = {
+  list: ({ view, range, date, from, to, cursor, ...filters }: ListOrdersParams) => {
+    const params = filterParams(filters, new URLSearchParams({ view, limit: String(PAGE_SIZE) }))
+    if (range) params.set('range', range)
+    if (date) params.set('date', date)
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    if (cursor) params.set('cursor', cursor)
+    return apiRequest<ListOrdersResponse>(`/orders?${params}`)
+  },
+
+  filterOptions: () => apiRequest<OrderFilterOptions>('/orders/filters'),
+
+  upcomingDays: (filters: Partial<OrderFilters>) =>
+    apiRequest<UpcomingDaysResponse>(`/orders/upcoming-days?${filterParams(filters)}`),
+
+  updateProgress: (id: string, completedSteps: number) =>
+    apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/progress`, {
+      method: 'PUT',
+      body: JSON.stringify({ completedSteps }),
+    }),
+
+  markPrinted: (id: string, layout: PrintLayout) =>
+    apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/printed`, {
+      method: 'POST',
+      body: JSON.stringify({ layout }),
+    }),
+
+  printingSettings: () => apiRequest<PrintingSettings>('/settings/printing'),
+
+  get: (id: string) => apiRequest<OrderDetailResponse>(`/orders/${encodeURIComponent(id)}`),
+
+  updateInstructions: (id: string, instructions: string | null) =>
+    apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ instructions }),
+    }),
+
+  cancel: (id: string) => apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+
+  storePolicy: () => apiRequest<StorePolicy>('/settings/store-policy'),
+
+  sendReceipt: (id: string, channel: ReceiptChannel) =>
+    apiRequest<SendReceiptResponse>(`/orders/${encodeURIComponent(id)}/receipt`, {
+      method: 'POST',
+      body: JSON.stringify({ channel }),
+    }),
+
+  messagingSettings: () => apiRequest<MessagingSettings>('/settings/messaging'),
+}

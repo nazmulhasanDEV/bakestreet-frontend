@@ -1,0 +1,359 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import * as Tooltip from '@radix-ui/react-tooltip'
+import { Check, ChevronDown, CircleX, Info, List, ListFilter, Search, ShoppingBag } from 'lucide-react'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
+import { useOrderFilterOptions, useUpcomingDays, type OrdersLayout } from '@/components/orders/useOrders'
+import { cn } from '@/lib/cn'
+import type { FilterOption, OrderFilters, OrdersView, RecentRange, UpcomingDay } from '@/types/orders'
+
+// ───────────────────────── Tabs & layout toggle ─────────────────────────
+
+const TABS: { value: OrdersView; label: string }[] = [
+  { value: 'recent', label: 'Recent' },
+  { value: 'upcoming', label: 'Upcoming' },
+  { value: 'canceled', label: 'Canceled' },
+  { value: 'range', label: 'Date Range' },
+]
+
+export function OrdersTabs({ view, onChange }: { view: OrdersView; onChange: (view: OrdersView) => void }) {
+  return <UnderlineTabs tabs={TABS} value={view} onChange={onChange} label="Order views" />
+}
+
+export function LayoutToggle({ layout, onChange }: { layout: OrdersLayout; onChange: (layout: OrdersLayout) => void }) {
+  const options: { value: OrdersLayout; label: string; icon: ReactNode }[] = [
+    { value: 'list', label: 'List view', icon: <List size={20} strokeWidth={1.75} /> },
+    { value: 'cards', label: 'Card view', icon: <ShoppingBag size={20} strokeWidth={1.75} /> },
+  ]
+  return (
+    <div className="flex overflow-hidden rounded border border-border-subtle bg-bg" role="group" aria-label="Layout">
+      {options.map((o) => (
+        <Tooltip.Root key={o.value}>
+          <Tooltip.Trigger asChild>
+            <button
+              type="button"
+              aria-label={o.label}
+              aria-pressed={layout === o.value}
+              onClick={() => onChange(o.value)}
+              className={cn(
+                'flex size-11 items-center justify-center transition-colors duration-150 lg:size-10',
+                layout === o.value ? 'bg-accent-tint text-accent' : 'text-text-muted active:bg-black/5 lg:hover:bg-black/5',
+              )}
+            >
+              {o.icon}
+            </button>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content sideOffset={4} className="z-[70] rounded bg-text px-2 py-1 text-xs text-white">
+              {o.label}
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      ))}
+    </div>
+  )
+}
+
+// ───────────────────────── Info banner & range ─────────────────────────
+
+export function InfoBanner({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded bg-info-tint px-4 py-2 text-sm text-info">
+      <p className="flex items-center gap-3">
+        <Info size={18} className="shrink-0" aria-hidden />
+        {children}
+      </p>
+      {action}
+    </div>
+  )
+}
+
+const RANGE_LABELS: Record<RecentRange, string> = { today: 'Today', '1d': '1 Day', '2d': '2 Days', '3d': '3 Days' }
+
+export function RangeSelect({ value, onChange }: { value: RecentRange; onChange: (value: RecentRange) => void }) {
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        aria-label={`Range: ${RANGE_LABELS[value]}`}
+        className="group flex min-h-11 w-28 items-center justify-between rounded-t border-b border-text-muted bg-black/5 px-3 py-1 text-left text-text transition-colors duration-150 data-[state=open]:border-accent lg:hover:bg-black/10"
+      >
+        <span>
+          <span className="block text-[11px] leading-3 text-text-muted">Range</span>
+          <span className="block text-base leading-5">{RANGE_LABELS[value]}</span>
+        </span>
+        <ChevronDown size={16} className="text-text-muted transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={4} className="z-[60] min-w-[300px] rounded bg-surface py-2 shadow-lg">
+          <DropdownMenu.RadioGroup value={value} onValueChange={(v) => onChange(v as RecentRange)}>
+            {(Object.keys(RANGE_LABELS) as RecentRange[]).map((r) => (
+              <DropdownMenu.RadioItem
+                key={r}
+                value={r}
+                className="flex h-11 items-center px-4 text-base text-text outline-none data-[highlighted]:bg-black/5 data-[state=checked]:bg-accent-tint/60"
+              >
+                {RANGE_LABELS[r]}
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+// ───────────────────────── Filter chips ─────────────────────────
+
+const FILTER_LABELS: Record<keyof OrderFilters, string> = {
+  type: 'Type',
+  fulfillment: 'Fulfillment',
+  store: 'Store',
+  status: 'Status',
+}
+
+interface FilterChipsProps {
+  filters: OrderFilters
+  keys: (keyof OrderFilters)[]
+  onChange: (key: keyof OrderFilters, values: string[]) => void
+}
+
+export function FilterChips({ filters, keys, onChange }: FilterChipsProps) {
+  const { data: options } = useOrderFilterOptions()
+  const optionsFor = (key: keyof OrderFilters): FilterOption[] =>
+    options ? { type: options.types, fulfillment: options.fulfillments, store: options.stores, status: options.statuses }[key] : []
+
+  return (
+    <div className="flex items-center gap-3 rounded bg-surface px-3 py-3">
+      <ListFilter size={18} className="shrink-0 text-text-faint" aria-hidden />
+      <div className="-my-1 flex min-w-0 flex-1 gap-3 overflow-x-auto py-1" role="group" aria-label="Filters">
+        {keys.map((key) => {
+          const selected: string[] = filters[key]
+          const opts = optionsFor(key)
+          const labels = selected.map((v) => opts.find((o) => o.value === v)?.label ?? v)
+          const summary = labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]
+          return (
+            <div key={key} className="flex shrink-0 items-center rounded-full bg-border-subtle">
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger
+                  aria-label={`${FILTER_LABELS[key]} filter${labels.length ? `: ${labels.join(', ')}` : ''}`}
+                  className={cn(
+                    'flex h-11 items-center rounded-full px-3 text-xs font-medium whitespace-nowrap text-text transition-colors duration-150 lg:h-8 lg:hover:bg-black/5',
+                    selected.length > 0 && 'pr-1.5',
+                  )}
+                >
+                  {FILTER_LABELS[key]}
+                  {summary ? (
+                    <>
+                      <span className="mx-1.5 text-text-faint">|</span>
+                      <span className="font-normal text-accent">{summary}</span>
+                    </>
+                  ) : null}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="start" sideOffset={4} className="z-[60] min-w-60 rounded bg-surface py-2 shadow-lg">
+                    {opts.length === 0 ? (
+                      <div className="space-y-2 px-4 py-2" aria-label="Loading options">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-4 w-24" />
+                      </div>
+                    ) : (
+                      opts.map((o) => {
+                        const checked = selected.includes(o.value)
+                        return (
+                          <DropdownMenu.CheckboxItem
+                            key={o.value}
+                            checked={checked}
+                            // Stay open so several options can be picked.
+                            onSelect={(e) => e.preventDefault()}
+                            onCheckedChange={(on) =>
+                              onChange(key, on ? [...selected, o.value] : selected.filter((v) => v !== o.value))
+                            }
+                            className="flex h-11 items-center gap-3 px-4 text-base text-text outline-none data-[highlighted]:bg-black/5"
+                          >
+                            <span className="flex size-4 items-center justify-center" aria-hidden>
+                              {checked ? <Check size={16} className="text-accent" /> : null}
+                            </span>
+                            {o.label}
+                          </DropdownMenu.CheckboxItem>
+                        )
+                      })
+                    )}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              {selected.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onChange(key, [])}
+                  aria-label={`Clear ${FILTER_LABELS[key]} filter`}
+                  className="mr-0.5 flex size-11 items-center justify-center rounded-full text-text-faint transition-colors duration-150 active:text-text lg:size-7 lg:hover:text-text-muted"
+                >
+                  <CircleX size={18} className="fill-text-faint text-border-subtle" />
+                </button>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── Upcoming days strip ─────────────────────────
+
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' })
+const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' })
+const compactMoney = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+
+function parseDay(key: string) {
+  const [y, m, d] = key.split('-').map(Number) as [number, number, number]
+  return new Date(y, m - 1, d)
+}
+
+interface UpcomingDaysProps {
+  filters: OrderFilters
+  selected: string | undefined
+  onSelect: (date: string) => void
+  /** Called with the first day once loaded, so the list knows which day to show. */
+  onDefault: (date: string | null) => void
+}
+
+export function UpcomingDays({ filters, selected, onSelect, onDefault }: UpcomingDaysProps) {
+  const { data, isPending, isError, refetch } = useUpcomingDays(filters)
+  const selectedRef = useRef<HTMLButtonElement>(null)
+  const days = data?.days ?? []
+  const firstDay = days[0]?.date ?? null
+  const active = selected && days.some((d) => d.date === selected) ? selected : firstDay
+
+  useEffect(() => {
+    if (data) onDefault(active)
+  }, [data, active, onDefault])
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
+
+  if (isPending) {
+    return (
+      <div className="flex gap-2 overflow-hidden rounded bg-surface p-3" aria-busy="true" aria-label="Loading upcoming days">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-[88px] w-[100px] shrink-0 rounded" />
+        ))}
+      </div>
+    )
+  }
+  if (isError && !data) {
+    return (
+      <div role="alert" className="flex items-center justify-between rounded bg-surface p-4 text-sm text-text-muted">
+        Couldn't load upcoming days.
+        <button type="button" onClick={() => refetch()} className="min-h-11 px-3 font-medium text-accent underline underline-offset-4">
+          Retry
+        </button>
+      </div>
+    )
+  }
+  if (days.length === 0) return null
+
+  return (
+    <div className="rounded bg-surface p-2.5">
+      <div className="flex snap-x gap-2.5 overflow-x-auto pb-2" role="listbox" aria-label="Upcoming days">
+        {days.map((day: UpcomingDay) => {
+          const date = parseDay(day.date)
+          const isActive = day.date === active
+          return (
+            <button
+              key={day.date}
+              ref={isActive ? selectedRef : undefined}
+              type="button"
+              role="option"
+              aria-selected={isActive}
+              onClick={() => onSelect(day.date)}
+              className={cn(
+                'flex w-[100px] shrink-0 snap-start flex-col items-center rounded border px-2 py-2 transition-colors duration-150',
+                isActive ? 'border-accent bg-accent-tint' : 'border-border active:bg-black/5 lg:hover:border-text-faint',
+              )}
+            >
+              <span className="text-base font-semibold text-text">{weekday.format(date)}</span>
+              <span className="text-xs tracking-wider text-text-muted uppercase">{monthDay.format(date)}</span>
+              <span className="mt-2 flex gap-2 text-xs text-text tabular">
+                <span>#{day.count}</span>
+                <span>{compactMoney.format(day.total / 100)}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ───────────────────────── Date range form ─────────────────────────
+
+interface DateRangeFormProps {
+  from?: string
+  to?: string
+  onSearch: (from: string, to: string) => void
+}
+
+const MAX_RANGE_DAYS = 366
+
+export function DateRangeForm({ from, to, onSearch }: DateRangeFormProps) {
+  const [values, setValues] = useState({ from: from ?? '', to: to ?? '' })
+  const [fieldErrors, setErrors] = useState<Record<string, string>>({})
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    const next: Record<string, string> = {}
+    if (!values.from) next.from = 'From date is required.'
+    if (!values.to) next.to = 'To date is required.'
+    if (values.from && values.to && values.from > values.to) next.to = 'To date must be on or after the from date.'
+    else if (values.from && values.to && (parseDay(values.to).getTime() - parseDay(values.from).getTime()) / 86_400_000 > MAX_RANGE_DAYS) {
+      next.to = 'Choose a range of one year or less.'
+    }
+    setErrors(next)
+    if (Object.keys(next).length === 0) onSearch(values.from, values.to)
+  }
+
+  const field = (name: 'from' | 'to', label: string) => (
+    <div className="flex-1 sm:max-w-56">
+      <label className="relative block">
+        <span className="pointer-events-none absolute top-1.5 left-3.5 text-[11px] text-text-muted">
+          {label} <span aria-hidden>*</span>
+        </span>
+        <input
+          type="date"
+          required
+          value={values[name]}
+          onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+          aria-invalid={Boolean(fieldErrors[name])}
+          aria-describedby={fieldErrors[name] ? `range-${name}-error` : undefined}
+          className={cn(
+            'h-14 w-full rounded border bg-surface px-3.5 pt-4 text-base text-text outline-none transition-colors duration-150 focus:border-accent lg:hover:border-text-faint',
+            fieldErrors[name] ? 'border-danger' : 'border-border',
+          )}
+        />
+      </label>
+      {fieldErrors[name] ? (
+        <p id={`range-${name}-error`} className="mt-1 text-xs text-danger">
+          {fieldErrors[name]}
+        </p>
+      ) : null}
+    </div>
+  )
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3 rounded bg-surface p-4 sm:flex-row sm:items-start sm:gap-0">
+      {field('from', 'From Date')}
+      {field('to', 'To Date')}
+      <button
+        type="submit"
+        aria-label="Search orders in this date range"
+        className="flex h-14 items-center justify-center gap-2 rounded bg-accent px-5 text-white shadow-md transition-colors duration-150 active:bg-accent-hover sm:ml-1 lg:hover:bg-accent-hover"
+      >
+        <Search size={20} />
+        <span className="sm:hidden">Search</span>
+      </button>
+    </form>
+  )
+}

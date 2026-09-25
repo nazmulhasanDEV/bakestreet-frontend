@@ -1,0 +1,39 @@
+import { http, HttpResponse } from 'msw'
+import { allOrders, dayKey } from '@/mocks/handlers/orders'
+import { simulateNetwork } from '@/mocks/utils'
+import type { DashboardSummary } from '@/types/dashboard'
+import type { Order, PaymentMethod, SalesChannel } from '@/types/orders'
+
+const sumTotals = (list: Order[]) => list.reduce((sum, o) => sum + o.total, 0)
+
+export const dashboardHandlers = [
+  http.get('/api/dashboard/summary', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+
+    const today = dayKey(new Date())
+    const orders = allOrders()
+    // Today's numbers: orders placed today, cancellations excluded.
+    const todays = orders.filter((o) => dayKey(o.createdAt) === today && o.status !== 'canceled')
+    const paymentsToday = orders.flatMap((o) => o.payments).filter((p) => dayKey(p.paidAt) === today)
+    const channels: SalesChannel[] = ['online', 'in_store', 'commercial']
+    const methods: PaymentMethod[] = ['card', 'cash', 'other']
+    const toGo = todays.filter((o) => dayKey(o.dueStart) === today)
+    const future = todays.filter((o) => dayKey(o.dueStart) > today)
+
+    return HttpResponse.json<DashboardSummary>({
+      totalSales: sumTotals(todays),
+      orderCount: todays.length,
+      tips: todays.reduce((sum, o) => sum + o.tip, 0),
+      collected: paymentsToday.reduce((sum, p) => sum + p.amount, 0),
+      paymentCount: paymentsToday.length,
+      channels: channels.map((key) => ({ key, amount: sumTotals(todays.filter((o) => o.channel === key)) })),
+      payments: methods.map((key) => ({
+        key,
+        amount: paymentsToday.filter((p) => p.method === key).reduce((sum, p) => sum + p.amount, 0),
+      })),
+      toGo: { amount: sumTotals(toGo), orderCount: toGo.length },
+      future: { amount: sumTotals(future), orderCount: future.length },
+    })
+  }),
+]
