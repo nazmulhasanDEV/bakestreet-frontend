@@ -66,3 +66,15 @@ export function initials(name: string): string {
     .slice(0, 2)
     .join('')
 }
+
+/** Where the order goes: the delivery address, or the pickup store. */
+export function fulfillmentPlace(order: Pick<Order, 'fulfillment' | 'delivery' | 'store'>): { line1: string; line2: string } {
+  if (order.fulfillment === 'delivery' && order.delivery) {
+    return { line1: order.delivery.address, line2: order.delivery.unit ?? '' }
+  }
+  return { line1: order.store.name, line2: `${order.store.city} ${order.store.zip}` }
+}
+
+export function itemsSubtotal(order: Pick<Order, 'items'>): number {
+  return order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+}

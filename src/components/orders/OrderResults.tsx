@@ -110,7 +110,7 @@ export function OrderResults({ query, view, layout, showCount }: OrderResultsPro
               <tr>
                 <th className="py-2.5 pl-4 font-medium">Customer</th>
                 <th className="py-2.5 font-medium">Due</th>
-                <th className="hidden py-2.5 font-medium lg:table-cell">Store</th>
+                <th className="hidden py-2.5 font-medium lg:table-cell">Fulfillment</th>
                 <th className="py-2.5 text-right font-medium">Total</th>
                 <th className="py-2.5 pr-6 text-right font-medium">Items</th>
                 {view === 'recent' ? <th className="hidden py-2.5 pr-6 font-medium xl:table-cell">Ordered</th> : null}

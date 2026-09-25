@@ -3,9 +3,14 @@ import type {
   ListOrdersParams,
   OrderDetailResponse,
   MessagingSettings,
+  OrderMessagesResponse,
+  SendOrderMessageRequest,
+  SendOrderMessageResponse,
   ReceiptChannel,
   SendReceiptResponse,
   StorePolicy,
+  StoresResponse,
+  UpdateFulfillmentRequest,
   ListOrdersResponse,
   OrderFilterOptions,
   OrderFilters,
@@ -63,6 +68,14 @@ export const orderService = {
       body: JSON.stringify({ instructions }),
     }),
 
+  updateFulfillment: (id: string, input: UpdateFulfillmentRequest) =>
+    apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/fulfillment`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+
+  stores: () => apiRequest<StoresResponse>('/stores'),
+
   cancel: (id: string) => apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 
   storePolicy: () => apiRequest<StorePolicy>('/settings/store-policy'),
@@ -74,4 +87,12 @@ export const orderService = {
     }),
 
   messagingSettings: () => apiRequest<MessagingSettings>('/settings/messaging'),
+
+  messages: (id: string) => apiRequest<OrderMessagesResponse>(`/orders/${encodeURIComponent(id)}/messages`),
+
+  sendMessage: (id: string, input: SendOrderMessageRequest) =>
+    apiRequest<SendOrderMessageResponse>(`/orders/${encodeURIComponent(id)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 }

@@ -8,7 +8,20 @@ import {
   type OrderDetailResponse,
   type OrderEvent,
   type OrderEventKind,
+  ORDER_MESSAGE_ATTACHMENT_MAX_BYTES,
+  ORDER_MESSAGE_ATTACHMENT_TYPES,
+  ORDER_MESSAGE_MAX_LENGTH,
+  DELIVERY_FEE_MAX,
+  DELIVERY_PROVIDERS,
+  PICKUP_HOURS,
+  type DeliveryDetails,
+  type StoresResponse,
+  type UpdateFulfillmentRequest,
   type MessagingSettings,
+  type OrderMessage,
+  type OrderMessagesResponse,
+  type SendOrderMessageRequest,
+  type SendOrderMessageResponse,
   type SendReceiptRequest,
   type SendReceiptResponse,
   type StorePolicy,
@@ -126,7 +139,10 @@ export const orderHandlers = [
         { value: 'custom', label: 'Custom' },
         { value: 'standard', label: 'Standard' },
       ],
-      fulfillments: [{ value: 'pickup', label: 'Pickup' }],
+      fulfillments: [
+        { value: 'pickup', label: 'Pickup' },
+        { value: 'delivery', label: 'Delivery' },
+      ],
       stores: STORES.map((s) => ({ value: s.id, label: s.name })),
       statuses: [{ value: 'confirmed', label: 'Confirmed' }],
     })
@@ -306,6 +322,92 @@ export const orderHandlers = [
     return HttpResponse.json<OrderResponse>({ order })
   }),
 
+  http.put('/api/orders/:id/fulfillment', async ({ params, request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+
+    const order = findOrder(params.id)
+    if (!order) return notFound()
+    if (order.status === 'canceled') return errorResponse(409, "Canceled orders can't be edited.")
+    let input: UpdateFulfillmentRequest
+    try {
+      input = (await request.json()) as UpdateFulfillmentRequest
+    } catch {
+      return errorResponse(400, 'Request body must be JSON.')
+    }
+
+    const fieldErrors: Record<string, string> = {}
+    if (input.type !== 'pickup' && input.type !== 'delivery') fieldErrors.type = 'Choose pickup or delivery.'
+    const day = parseDay(input.date ?? null)
+    if (!day) fieldErrors.date = 'Enter a valid date.'
+    else if (dayKey(day) < dayKey(new Date())) fieldErrors.date = 'Pick today or a later date.'
+    const { startHour, endHour } = input
+    if (!Number.isInteger(startHour) || startHour < PICKUP_HOURS.open || startHour > PICKUP_HOURS.close - 1) {
+      fieldErrors.startHour = 'Pick a start time during store hours.'
+    }
+    if (!Number.isInteger(endHour) || endHour > PICKUP_HOURS.close) fieldErrors.endHour = 'Pick an end time during store hours.'
+    else if (Number.isInteger(startHour) && endHour <= startHour) fieldErrors.endHour = 'End time must be after the start time.'
+    const store = STORES.find((s) => s.id === input.storeId)
+    if (!store) fieldErrors.storeId = 'Pick a pickup location.'
+
+    let delivery: DeliveryDetails | null = null
+    if (input.type === 'delivery') {
+      const d = input.delivery
+      const address = typeof d?.address === 'string' ? d.address.trim() : ''
+      const unit = typeof d?.unit === 'string' ? d.unit.trim() || null : null
+      const instructions = typeof d?.instructions === 'string' ? d.instructions.trim() || null : null
+      if (address.length < 5) fieldErrors.address = 'Enter the delivery address.'
+      else if (address.length > 200) fieldErrors.address = 'Address can be at most 200 characters.'
+      if (unit && unit.length > 50) fieldErrors.unit = 'Apt, suite or unit can be at most 50 characters.'
+      if (instructions && instructions.length > 300) fieldErrors.instructions = 'Instructions can be at most 300 characters.'
+      if (!DELIVERY_PROVIDERS.some((p) => p.value === d?.provider)) fieldErrors.provider = 'Pick a delivery provider.'
+      if (!Number.isInteger(d?.fee) || d!.fee < 0 || d!.fee > DELIVERY_FEE_MAX) {
+        fieldErrors.fee = `Enter an amount from $0 to $${DELIVERY_FEE_MAX / 100}.`
+      }
+      delivery = { address, unit, instructions, provider: d?.provider ?? 'in_house', fee: d?.fee ?? 0 }
+    }
+    if (Object.keys(fieldErrors).length > 0) return errorResponse(400, Object.values(fieldErrors)[0]!, fieldErrors)
+
+    const dueStart = new Date(day!.getFullYear(), day!.getMonth(), day!.getDate(), startHour).toISOString()
+    const dueEnd = new Date(day!.getFullYear(), day!.getMonth(), day!.getDate(), endHour).toISOString()
+    const changed =
+      input.type !== order.fulfillment ||
+      dueStart !== order.dueStart ||
+      dueEnd !== order.dueEnd ||
+      store!.id !== order.store.id ||
+      JSON.stringify(delivery) !== JSON.stringify(order.delivery)
+
+    if (changed) {
+      const hour = (iso: string) => {
+        const h = new Date(iso).getHours()
+        return h === 12 ? 'noon' : `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`
+      }
+      const describe = (o: Pick<Order, 'fulfillment' | 'dueStart' | 'dueEnd' | 'store' | 'delivery'>) => {
+        const when = `${new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(o.dueStart))} ${hour(o.dueStart)}–${hour(o.dueEnd)}`
+        return o.fulfillment === 'delivery' ? `delivery ${when} to ${o.delivery?.address}` : `pickup ${when} at ${o.store.name}`
+      }
+      const before = describe(order)
+      const subtotal = order.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+      order.fulfillment = input.type
+      order.delivery = delivery
+      order.dueStart = dueStart
+      order.dueEnd = dueEnd
+      order.store = store!
+      order.total = subtotal + (delivery?.fee ?? 0)
+      // A real edit: the kitchen copy is now out of date.
+      order.updatedAt = new Date().toISOString()
+      recordEvent(order, 'fulfillment', `Changed to ${describe(order)} (was ${before})`)
+      save()
+    }
+    return HttpResponse.json<OrderResponse>({ order })
+  }),
+
+  http.get('/api/stores', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    return HttpResponse.json<StoresResponse>({ stores: STORES })
+  }),
+
   http.post('/api/orders/:id/cancel', async ({ params }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
@@ -319,6 +421,60 @@ export const orderHandlers = [
     recordEvent(order, 'canceled', 'Order canceled')
     save()
     return HttpResponse.json<OrderResponse>({ order })
+  }),
+
+  http.get('/api/orders/:id/messages', async ({ params }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    const order = findOrder(params.id)
+    if (!order) return notFound()
+    return HttpResponse.json<OrderMessagesResponse>({ messages: getDb().orderMessages[order.id] ?? [] })
+  }),
+
+  http.post('/api/orders/:id/messages', async ({ params, request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+
+    const order = findOrder(params.id)
+    if (!order) return notFound()
+    let input: SendOrderMessageRequest
+    try {
+      input = (await request.json()) as SendOrderMessageRequest
+    } catch {
+      return errorResponse(400, 'Request body must be JSON.')
+    }
+    const body = typeof input.body === 'string' ? input.body.trim() : ''
+    const attachment = input.attachment ?? null
+    if (!body && !attachment) return errorResponse(400, 'Type a message or attach a file.', { body: 'Type a message or attach a file.' })
+    if (body.length > ORDER_MESSAGE_MAX_LENGTH) {
+      return errorResponse(400, `Messages can be at most ${ORDER_MESSAGE_MAX_LENGTH} characters.`)
+    }
+    if (attachment) {
+      if (!(ORDER_MESSAGE_ATTACHMENT_TYPES as readonly string[]).includes(attachment.type) || !attachment.url?.startsWith('data:')) {
+        return errorResponse(415, 'Only images (PNG, JPG, GIF, WebP) and PDF files can be attached.')
+      }
+      if (attachment.size > ORDER_MESSAGE_ATTACHMENT_MAX_BYTES) return errorResponse(413, 'Files must be 1 MB or smaller.')
+    }
+
+    const db = getDb()
+    const message: OrderMessage = {
+      id: `omsg_${crypto.randomUUID()}`,
+      orderId: order.id,
+      author: 'staff',
+      authorName: db.user.businessName,
+      body,
+      attachment,
+      createdAt: new Date().toISOString(),
+    }
+    const thread = (db.orderMessages[order.id] ??= [])
+    thread.push(message)
+    try {
+      save()
+    } catch {
+      thread.pop()
+      return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
+    }
+    return HttpResponse.json<SendOrderMessageResponse>({ message }, { status: 201 })
   }),
 
   http.post('/api/orders/:id/receipt', async ({ params, request }) => {

@@ -1,5 +1,5 @@
 import type { Customer } from '@/types/customers'
-import type { Order, OrderItem, OrderItemOption, OrderPayment, PaymentMethod, SalesChannel, Store } from '@/types/orders'
+import type { Order, OrderItem, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Store } from '@/types/orders'
 
 export const STORES: Store[] = [
   { id: 'store_bryn_mawr', name: '604 W. Lancaster Ave.', city: 'Bryn Mawr, PA', zip: '19010' },
@@ -16,6 +16,9 @@ const CUSTOMERS = [
   'Hazel Dunmore', 'Adrian Solis', 'Violet Pemberton', 'Levi Anand', 'Naomi Fairbanks', 'Gabriel Duarte',
   'Clara Westbrook', 'Rowan Mbeki', 'Iris Donnelly', 'Jasper Quinlan', 'Penelope Sato', 'Tobias Reyes',
 ]
+
+const STREETS = ['Oak Lane', 'Montgomery Ave', 'Haverford Rd', 'Morris Ave', 'County Line Rd', 'Old Gulph Rd']
+const TOWNS = ['Bryn Mawr', 'Ardmore', 'Haverford', 'Wynnewood']
 
 const INSTRUCTIONS = [
   'Customer picking up for a surprise party. Box it without the name on the lid.',
@@ -177,7 +180,18 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
       }
       items.forEach((item, i) => (item.id = `item_${number}_${i + 1}`))
 
-      const total = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+      // Every 9th custom order is delivered (deterministic, so no extra random draws).
+      const delivery =
+        isCustom && number % 9 === 0
+          ? {
+              address: `${100 + (number % 800)} ${STREETS[number % STREETS.length]}, ${TOWNS[number % TOWNS.length]}, PA`,
+              unit: number % 2 === 0 ? `Apt ${1 + (number % 20)}` : null,
+              instructions: 'Call me when you arrive.',
+              provider: 'in_house' as const,
+              fee: 1500,
+            }
+          : null
+      const total = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0) + (delivery?.fee ?? 0)
       const canceled = chance(0.07)
       const paidInFull = chance(0.85)
       const method: PaymentMethod = pick(['card', 'card', 'card', 'card', 'cash', 'cash', 'other'])
@@ -207,7 +221,8 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
         number,
         customer,
         type: isCustom ? 'custom' : 'standard',
-        fulfillment: 'pickup',
+        fulfillment: delivery ? 'delivery' : 'pickup',
+        delivery,
         store: chance(0.8) ? STORES[0]! : STORES[1]!,
         status: canceled ? 'canceled' : 'confirmed',
         channel,
@@ -228,4 +243,42 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
     }
   }
   return orders
+}
+
+// A few short conversations so the order chat has something to show.
+const CONVERSATIONS: [author: 'customer' | 'staff', body: string][][] = [
+  [
+    ['customer', 'Hi! Could you add "Happy Birthday Mia" in pink on top?'],
+    ['staff', "Of course, we'll pipe it in blush pink. See you at pickup!"],
+    ['customer', 'Perfect, thank you!'],
+  ],
+  [
+    ['customer', 'Is it okay if my husband picks it up instead of me?'],
+    ['staff', 'Absolutely, just have him mention your name at the counter.'],
+  ],
+  [['customer', 'Running about 15 minutes late for pickup, sorry!']],
+  [
+    ['staff', 'Quick check: do you want the macarons boxed separately?'],
+    ['customer', 'Yes please, one box for each table.'],
+  ],
+]
+
+export function createOrderMessagesSeed(orders: Order[], businessName: string): Record<string, OrderMessage[]> {
+  const result: Record<string, OrderMessage[]> = {}
+  // Every 6th upcoming or recent order has a conversation.
+  const candidates = orders.filter((o) => o.status === 'confirmed' && o.dueEnd >= o.createdAt).filter((_, i) => i % 6 === 0)
+  candidates.forEach((order, n) => {
+    const script = CONVERSATIONS[n % CONVERSATIONS.length]!
+    const start = new Date(order.createdAt).getTime()
+    result[order.id] = script.map(([author, body], i) => ({
+      id: `omsg_${order.id}_${i + 1}`,
+      orderId: order.id,
+      author,
+      authorName: author === 'customer' ? order.customer.name : businessName,
+      body,
+      attachment: null,
+      createdAt: new Date(start + (i + 1) * 17 * 60_000).toISOString(),
+    }))
+  })
+  return result
 }

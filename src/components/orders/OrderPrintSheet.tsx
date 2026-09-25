@@ -25,8 +25,18 @@ function PageHeader({ order, staff }: { order: Order; staff: string }) {
       </div>
       <div className="flex-1">
         <p className="font-semibold capitalize">{order.fulfillment}</p>
-        <p>{order.store.name}</p>
-        <p>{order.store.city}</p>
+        {order.fulfillment === 'delivery' && order.delivery ? (
+          <>
+            <p>{order.delivery.address}</p>
+            {order.delivery.unit ? <p>{order.delivery.unit}</p> : null}
+            {order.delivery.instructions ? <p className="italic">{order.delivery.instructions}</p> : null}
+          </>
+        ) : (
+          <>
+            <p>{order.store.name}</p>
+            <p>{order.store.city}</p>
+          </>
+        )}
       </div>
       <div className="flex flex-col items-end gap-1">
         <span className="flex items-center gap-1 text-[13px] font-bold text-accent">

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { CustomerProfile } from '@/pages/CustomerProfile'
+import { EditOrder } from '@/pages/EditOrder'
 import { Dashboard } from '@/pages/Dashboard'
 import { OrderDetails } from '@/pages/OrderDetails'
 import { Orders } from '@/pages/Orders'
@@ -17,6 +18,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="orders" element={<Orders />} />
           <Route path="orders/:id" element={<OrderDetails />} />
+          <Route path="orders/:id/edit" element={<EditOrder />} />
           <Route path="customers/:id" element={<CustomerProfile />} />
         </Route>
       </Routes>

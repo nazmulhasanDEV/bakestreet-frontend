@@ -86,12 +86,14 @@ export function ReceiptDocument({ order, businessName, policy }: ReceiptDocument
         ))}
       </ul>
 
-      <Row label={`Store ${order.fulfillment === 'pickup' ? 'Pickup' : order.fulfillment}`} amount={formatMoney(0)}>
+      <Row label={order.fulfillment === 'delivery' ? 'Delivery' : 'Store Pickup'} amount={formatMoney(order.delivery?.fee ?? 0)}>
         <p className="mt-2 text-sm leading-6">
           {pickupFormatter.format(new Date(order.dueStart))} • {formatDueWindow(order).toLowerCase()}
         </p>
         <p className="text-sm leading-6">
-          {order.store.name}, {order.store.city} {order.store.zip}
+          {order.fulfillment === 'delivery' && order.delivery
+            ? [order.delivery.address, order.delivery.unit].filter(Boolean).join(', ')
+            : `${order.store.name}, ${order.store.city} ${order.store.zip}`}
         </p>
       </Row>
       <Row label="Tip" amount={formatMoney(order.tip)} />

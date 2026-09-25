@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { CalendarDays, CircleX, Clock, ReceiptText, ShoppingBag } from 'lucide-react'
 import { OrderActions, ViewOrderButton } from '@/components/orders/OrderActions'
-import { formatAgo, formatDueDate, formatDueWindow, itemCount, orderImages } from '@/components/orders/format'
+import { formatAgo, formatDueDate, formatDueWindow, fulfillmentPlace, itemCount, orderImages } from '@/components/orders/format'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import type { Order, OrdersView } from '@/types/orders'
@@ -71,7 +71,7 @@ export function OrderCard({ order, view, onProgress, onPrint }: OrderCardProps) 
             {formatDueDate(order)} <Dot /> {formatDueWindow(order)}
           </Line>
           <Line icon={<ShoppingBag size={16} />}>
-            {order.fulfillment} <Dot /> <span className="truncate">{order.store.name}</span> <StatusIcon order={order} />
+            {order.fulfillment} <Dot /> <span className="truncate">{fulfillmentPlace(order).line1}</span> <StatusIcon order={order} />
           </Line>
           <Line icon={<ReceiptText size={16} />}>
             {formatMoney(order.total)}

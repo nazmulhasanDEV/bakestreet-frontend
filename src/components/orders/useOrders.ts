@@ -14,6 +14,9 @@ import type {
   ListOrdersResponse,
   Order,
   OrderDetailResponse,
+  OrderMessagesResponse,
+  SendOrderMessageRequest,
+  UpdateFulfillmentRequest,
   OrderFilters,
   OrdersView,
   PrintLayout,
@@ -163,6 +166,27 @@ export function useStorePolicy(enabled: boolean) {
   return useQuery({ queryKey: orderKeys.storePolicy, queryFn: orderService.storePolicy, enabled, staleTime: Infinity })
 }
 
+/** The order's customer chat; polls while the chat is open. */
+export function useOrderMessages(orderId: string, open: boolean) {
+  return useQuery({
+    queryKey: ['orders', 'messages', orderId],
+    queryFn: () => orderService.messages(orderId),
+    enabled: open,
+    refetchInterval: open ? 5000 : false,
+  })
+}
+
+export function useSendOrderMessage(orderId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: SendOrderMessageRequest) => orderService.sendMessage(orderId, input),
+    onSuccess: ({ message }) =>
+      queryClient.setQueryData<OrderMessagesResponse>(['orders', 'messages', orderId], (data) =>
+        data ? { messages: [...data.messages, message] } : { messages: [message] },
+      ),
+  })
+}
+
 export function useMessagingSettings(enabled: boolean) {
   return useQuery({ queryKey: ['settings', 'messaging'], queryFn: orderService.messagingSettings, enabled, staleTime: 5 * 60_000 })
 }
@@ -183,6 +207,23 @@ export function useUpdateInstructions(orderId: string) {
     onSuccess: ({ order }) => {
       patchOrder(queryClient, orderId, () => order)
       void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) })
+    },
+  })
+}
+
+export function useStores() {
+  return useQuery({ queryKey: ['stores'], queryFn: orderService.stores, staleTime: 5 * 60_000 })
+}
+
+/** Moving a pickup changes which day/tab the order is in, so refresh broadly. */
+export function useUpdateFulfillment(orderId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: UpdateFulfillmentRequest) => orderService.updateFulfillment(orderId, input),
+    onSuccess: ({ order }) => {
+      patchOrder(queryClient, orderId, () => order)
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }

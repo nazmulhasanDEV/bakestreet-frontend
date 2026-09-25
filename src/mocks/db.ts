@@ -18,6 +18,14 @@ function load(): MockDb {
 }
 
 let db = load()
+// Persist a fresh seed right away so its "N hours ago" timestamps stay put across reloads.
+try {
+  if (!localStorage.getItem(STORAGE_KEY) || JSON.parse(localStorage.getItem(STORAGE_KEY)!).version !== DB_VERSION) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(db))
+  }
+} catch {
+  // Storage unavailable (private mode): the demo still works for this session.
+}
 
 /** The mock database. Mutate it, then call save(). */
 export function getDb(): MockDb {

@@ -1,9 +1,9 @@
 import type { CurrentUser } from '@/types/api'
 import { createNotificationsSeed } from '@/mocks/data/notifications'
-import { createCustomersSeed, createOrdersSeed } from '@/mocks/data/orders'
+import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
-import type { MessagingSettings, Order, OrderEvent, PrintingSettings } from '@/types/orders'
+import type { MessagingSettings, Order, OrderEvent, OrderMessage, PrintingSettings } from '@/types/orders'
 import type { SupportConversationStatus, SupportMessage, SupportPreferences } from '@/types/support'
 
 export const SUPPORT_NAME = 'BakeStreet'
@@ -38,6 +38,8 @@ export interface MockDb {
   orders: Order[]
   /** Actions taken in the app (progress, prints, edits, cancellations), per order id. */
   orderEvents: Record<string, OrderEvent[]>
+  /** Bakery ↔ customer chat, per order id. */
+  orderMessages: Record<string, OrderMessage[]>
   printing: PrintingSettings
   messaging: MessagingSettings
   notifications: {
@@ -50,7 +52,7 @@ export interface MockDb {
   }
 }
 
-export const DB_VERSION = 8
+export const DB_VERSION = 10
 
 export function greetingMessage(conversationId: string, createdAt: string): DbSupportMessage {
   return {
@@ -67,6 +69,7 @@ export function greetingMessage(conversationId: string, createdAt: string): DbSu
 
 export function createSeed(now = new Date()): MockDb {
   const customers = createCustomersSeed()
+  const orders = createOrdersSeed(customers, now)
   const greetingAt = new Date(now.getTime() - 27 * 60_000).toISOString()
 
   return {
@@ -85,8 +88,9 @@ export function createSeed(now = new Date()): MockDb {
       preferences: { muted: false },
     },
     customers,
-    orders: createOrdersSeed(customers, now),
+    orders,
     orderEvents: {},
+    orderMessages: createOrderMessagesSeed(orders, 'The Bakery House'),
     printing: { receiptPrinterConfigured: false },
     messaging: { smsConfigured: false },
     notifications: {

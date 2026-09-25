@@ -17,7 +17,9 @@ import { Button } from '@/components/ui/Button'
 import { ActionButton, ComingSoonButton, iconButton, Section, Tip } from '@/components/ui/DetailSection'
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { formatAgo, formatDueWindow, formatLongDateTime } from '@/components/orders/format'
+import { formatAgo, formatDueWindow, formatLongDateTime, fulfillmentPlace } from '@/components/orders/format'
+import { CustomerChatDialog } from '@/components/orders/CustomerChatDialog'
+import { OrderItemLine } from '@/components/orders/OrderItemLine'
 import { DetailedReceiptDialog } from '@/components/orders/DetailedReceiptDialog'
 import { OrderProgressDialog } from '@/components/orders/OrderProgressDialog'
 import { PrintOrderFlow } from '@/components/orders/PrintOrderFlow'
@@ -33,7 +35,7 @@ import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { APP_NAME } from '@/lib/nav'
 import { ApiError } from '@/services/http'
-import { ORDER_INSTRUCTIONS_MAX_LENGTH, PROGRESS_STEPS, type Order, type OrderEvent, type OrderItem } from '@/types/orders'
+import { DELIVERY_PROVIDERS, ORDER_INSTRUCTIONS_MAX_LENGTH, PROGRESS_STEPS, type Order, type OrderEvent } from '@/types/orders'
 
 const titleDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })
 const pickupDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -73,51 +75,6 @@ function Accordion({ title, children }: { title: string; children: ReactNode }) 
 
 // ───────────────────────── Sections ─────────────────────────
 
-function ItemLine({ item }: { item: OrderItem }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <li className="px-4 py-3">
-      <div className="flex items-start gap-3">
-        {item.imageUrl ? (
-          <img src={item.imageUrl} alt="" className="size-10 shrink-0 rounded-sm object-cover sm:size-8" />
-        ) : (
-          <span className="size-10 shrink-0 rounded-sm border border-border sm:size-8" aria-hidden />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] text-text">{item.name}</p>
-          {item.options.length > 0 ? (
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpen((v) => !v)}
-              className="-my-2 min-h-11 text-sm text-accent underline underline-offset-2 lg:min-h-0 lg:py-2 lg:hover:text-accent-hover"
-            >
-              {open ? 'hide details' : 'show details'}
-            </button>
-          ) : null}
-        </div>
-        <span className="rounded-full bg-border-subtle px-3 py-0.5 text-xs text-text tabular" aria-label={`Quantity ${item.quantity}`}>
-          {item.quantity}
-        </span>
-        <span className="w-16 text-right text-sm text-text tabular">{formatMoney(item.quantity * item.unitPrice)}</span>
-      </div>
-      {open ? (
-        <dl className="mt-3 ml-[3.25rem] space-y-3 border-l border-border py-1 pl-4 sm:ml-11">
-          {item.options.map((o) => (
-            <div key={o.label}>
-              <dt className="text-xs tracking-widest text-text-muted uppercase">
-                {o.label.replace(/-/g, ' ')}
-                {o.priceDelta ? ` (+${formatMoney(o.priceDelta)})` : ''}
-              </dt>
-              <dd className="mt-0.5 text-[15px] text-text">{o.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </li>
-  )
-}
-
 function PaymentSection({ order }: { order: Order }) {
   const [open, setOpen] = useState(false)
   const balance = Math.max(0, order.total - order.amountPaid)
@@ -150,6 +107,12 @@ function PaymentSection({ order }: { order: Order }) {
             <dt className="text-text-muted">Items subtotal ({order.items.length})</dt>
             <dd className="text-text tabular">{formatMoney(subtotal)}</dd>
           </div>
+          {order.delivery ? (
+            <div className="flex justify-between">
+              <dt className="text-text-muted">Delivery</dt>
+              <dd className="text-text tabular">{formatMoney(order.delivery.fee)}</dd>
+            </div>
+          ) : null}
           {order.tip > 0 ? (
             <div className="flex justify-between">
               <dt className="text-text-muted">Tip (paid with the order, not part of the total)</dt>
@@ -430,6 +393,7 @@ export function OrderDetails() {
   const [progressOpen, setProgressOpen] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
 
   let content: ReactNode
   if (isPending) {
@@ -500,22 +464,40 @@ export function OrderDetails() {
               title="Order Details"
               actions={
                 <>
-                  <ComingSoonButton label="Message the customer" icon={<MessageSquareMore size={18} />} />
-                  <ComingSoonButton label="Edit order" icon={<Pencil size={16} />} />
+                  <ActionButton label="Message the customer" icon={<MessageSquareMore size={18} />} onClick={() => setChatOpen(true)} />
+                  {order.status === 'canceled' ? null : (
+                <Tip label="Edit order">
+                  <Link to={`/orders/${order.id}/edit`} aria-label="Edit order" className={iconButton}>
+                    <Pencil size={16} />
+                  </Link>
+                </Tip>
+              )}
                 </>
               }
             >
               <ul className="py-1">
                 {order.items.map((item) => (
-                  <ItemLine key={item.id} item={item} />
+                  <OrderItemLine key={item.id} item={item} />
                 ))}
               </ul>
               <dl className="border-t border-border-subtle py-2">
                 <Row label={`${order.fulfillment} address`}>
-                  {order.store.name}
-                  <br />
-                  {order.store.city} {order.store.zip}
+                  {fulfillmentPlace(order).line1}
+                  {fulfillmentPlace(order).line2 ? (
+                    <>
+                      <br />
+                      {fulfillmentPlace(order).line2}
+                    </>
+                  ) : null}
                 </Row>
+                {order.fulfillment === 'delivery' && order.delivery ? (
+                  <>
+                    {order.delivery.instructions ? <Row label="Delivery instructions">{order.delivery.instructions}</Row> : null}
+                    <Row label="Delivery provider">
+                      {DELIVERY_PROVIDERS.find((p) => p.value === order.delivery!.provider)?.label} · {formatMoney(order.delivery.fee)}
+                    </Row>
+                  </>
+                ) : null}
                 <Row label={`${order.fulfillment} date & time`}>
                   {pickupDate.format(new Date(order.dueStart))} [{lower(formatDueWindow(order))}]
                 </Row>
@@ -562,6 +544,7 @@ export function OrderDetails() {
         {progressOpen ? <OrderProgressDialog order={order} open onOpenChange={setProgressOpen} /> : null}
         {printing ? <PrintOrderFlow order={order} onDone={() => setPrinting(false)} /> : null}
         <CancelOrderDialog order={order} open={cancelOpen} onOpenChange={setCancelOpen} />
+        <CustomerChatDialog order={order} open={chatOpen} onOpenChange={setChatOpen} />
       </div>
     )
   }

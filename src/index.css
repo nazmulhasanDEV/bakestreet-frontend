@@ -18,6 +18,8 @@
   --color-success-tint: #e8f3ea;
 
   --color-bg: #f7f7f7;
+  /* Background behind pages in edit mode (e.g. Edit Order). */
+  --color-edit: #fbefe7;
   --color-surface: #ffffff;
   --color-border: #e7e2d9;
   --color-border-subtle: #ececec;

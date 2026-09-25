@@ -1,7 +1,21 @@
 import type { Cents } from '@/types/domain'
 
 export type OrderType = 'custom' | 'standard'
-export type Fulfillment = 'pickup'
+export type Fulfillment = 'pickup' | 'delivery'
+
+export type DeliveryProvider = 'in_house'
+export const DELIVERY_PROVIDERS: { value: DeliveryProvider; label: string }[] = [{ value: 'in_house', label: 'In-house' }]
+
+export interface DeliveryDetails {
+  address: string
+  /** Apt, suite or unit. */
+  unit: string | null
+  /** e.g. "leave with concierge, call me when you arrive" */
+  instructions: string | null
+  provider: DeliveryProvider
+  /** Delivery charge, added to the order total. */
+  fee: Cents
+}
 export type OrderStatus = 'confirmed' | 'canceled'
 export type SalesChannel = 'online' | 'in_store' | 'commercial'
 export type PaymentMethod = 'card' | 'cash' | 'other'
@@ -50,13 +64,17 @@ export interface Order {
   customer: { id: string; name: string; phone: string; email: string }
   type: OrderType
   fulfillment: Fulfillment
+  /** The fulfilling store (pickup location, or where a delivery leaves from). */
   store: Store
+  /** Set when fulfillment is 'delivery'. */
+  delivery: DeliveryDetails | null
   status: OrderStatus
   channel: SalesChannel
   /** The pickup window. */
   dueStart: string
   dueEnd: string
   items: OrderItem[]
+  /** Items plus any delivery fee (tip excluded). */
   total: Cents
   tip: Cents
   payments: OrderPayment[]
@@ -72,7 +90,16 @@ export interface Order {
   canceledAt: string | null
 }
 
-export type OrderEventKind = 'placed' | 'payment' | 'updated' | 'printed' | 'progress' | 'instructions' | 'canceled' | 'receipt'
+export type OrderEventKind =
+  | 'placed'
+  | 'payment'
+  | 'updated'
+  | 'printed'
+  | 'progress'
+  | 'instructions'
+  | 'canceled'
+  | 'receipt'
+  | 'fulfillment'
 
 export interface OrderEvent {
   id: string
@@ -98,6 +125,29 @@ export interface UpdateOrderRequest {
 
 export const ORDER_INSTRUCTIONS_MAX_LENGTH = 1000
 
+/** Pickup windows are whole hours inside store hours: start 7am–6pm, end 8am–7pm. */
+export const PICKUP_HOURS = { open: 7, close: 19 } as const
+
+// PUT /api/orders/:id/fulfillment → { order }
+export interface UpdateFulfillmentRequest {
+  type: Fulfillment
+  /** YYYY-MM-DD, local */
+  date: string
+  /** 24h hour the pickup window starts / ends. */
+  startHour: number
+  endHour: number
+  storeId: string
+  /** Required when type is 'delivery'. */
+  delivery?: DeliveryDetails
+}
+
+export const DELIVERY_FEE_MAX: Cents = 50_000
+
+// GET /api/stores
+export interface StoresResponse {
+  stores: Store[]
+}
+
 // POST /api/orders/:id/cancel → { order }
 
 // GET /api/settings/store-policy
@@ -117,6 +167,44 @@ export interface SendReceiptRequest {
 export interface SendReceiptResponse {
   /** The email address or phone number it went to. */
   sentTo: string
+}
+
+export interface OrderMessageAttachment {
+  name: string
+  type: string
+  size: number
+  /** data: URL of the file contents. */
+  url: string
+}
+
+/** A message between the bakery and the customer, about one order. */
+export interface OrderMessage {
+  id: string
+  orderId: string
+  author: 'staff' | 'customer'
+  authorName: string
+  body: string
+  attachment: OrderMessageAttachment | null
+  createdAt: string
+}
+
+export const ORDER_MESSAGE_MAX_LENGTH = 1000
+export const ORDER_MESSAGE_ATTACHMENT_MAX_BYTES = 1024 * 1024
+export const ORDER_MESSAGE_ATTACHMENT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'] as const
+
+// GET /api/orders/:id/messages
+export interface OrderMessagesResponse {
+  messages: OrderMessage[]
+}
+
+// POST /api/orders/:id/messages → 201 { message }
+export interface SendOrderMessageRequest {
+  body: string
+  attachment: OrderMessageAttachment | null
+}
+
+export interface SendOrderMessageResponse {
+  message: OrderMessage
 }
 
 // GET /api/settings/messaging
