@@ -5,6 +5,8 @@ import { CustomerProfile } from '@/pages/CustomerProfile'
 import { EditOrder } from '@/pages/EditOrder'
 import { Dashboard } from '@/pages/Dashboard'
 import { OrderDetails } from '@/pages/OrderDetails'
+import { QuickCharge } from '@/pages/QuickCharge'
+import { CreatePage } from '@/pages/CreatePage'
 import { Orders } from '@/pages/Orders'
 
 const DevPanel =
@@ -20,6 +22,8 @@ export default function App() {
           <Route path="orders/:id" element={<OrderDetails />} />
           <Route path="orders/:id/edit" element={<EditOrder />} />
           <Route path="customers/:id" element={<CustomerProfile />} />
+          <Route path="create" element={<CreatePage />} />
+          <Route path="quick-charge" element={<QuickCharge />} />
         </Route>
       </Routes>
       {DevPanel ? (

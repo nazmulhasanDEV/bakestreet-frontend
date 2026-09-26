@@ -230,8 +230,8 @@ function CustomerQuotes({ id }: { id: string }) {
   return <NothingFound hint={false} />
 }
 
-const comingSoonButton =
-  'h-11 rounded bg-border px-4 text-sm font-medium tracking-wide text-text-muted uppercase shadow-md aria-disabled:cursor-default lg:h-10'
+const createButton =
+  'flex h-11 items-center rounded bg-border px-4 text-sm font-medium tracking-wide text-text-muted uppercase shadow-md transition-colors duration-150 active:bg-text-faint/40 lg:h-10 lg:hover:bg-text-faint/30 lg:hover:text-text'
 
 export function CustomerProfile() {
   const { id = '' } = useParams()
@@ -288,16 +288,12 @@ export function CustomerProfile() {
             </div>
           </div>
           <div className="flex gap-4">
-            <Tip label="Create order: coming soon">
-              <button type="button" aria-disabled="true" className={comingSoonButton}>
-                Create order
-              </button>
-            </Tip>
-            <Tip label="Send invoice: coming soon">
-              <button type="button" aria-disabled="true" className={comingSoonButton}>
-                Send invoice
-              </button>
-            </Tip>
+            <Link to="/create?type=order" className={createButton}>
+              Create order
+            </Link>
+            <Link to="/create?type=invoice" className={createButton}>
+              Send invoice
+            </Link>
           </div>
         </header>
 

@@ -52,7 +52,7 @@ export interface MockDb {
   }
 }
 
-export const DB_VERSION = 10
+export const DB_VERSION = 11
 
 export function greetingMessage(conversationId: string, createdAt: string): DbSupportMessage {
   return {

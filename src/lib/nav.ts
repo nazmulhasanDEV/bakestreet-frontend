@@ -30,7 +30,16 @@ export const navGroups: NavItem[][] = [
   ],
   [{ label: 'Catalog', icon: ShoppingCart }],
   [
-    { label: 'Planner', icon: ClipboardList, expandable: true },
+    {
+      label: 'Planner',
+      icon: ClipboardList,
+      expandable: true,
+      children: [
+        { label: 'Calendar', icon: ChevronRight },
+        { label: 'Fulfillment', icon: ChevronRight },
+        { label: 'Production', icon: ChevronRight },
+      ],
+    },
     {
       label: 'Reports',
       icon: ChartColumn,

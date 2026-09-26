@@ -20,6 +20,19 @@ export type OrderStatus = 'confirmed' | 'canceled'
 export type SalesChannel = 'online' | 'in_store' | 'commercial'
 export type PaymentMethod = 'card' | 'cash' | 'other'
 
+/** Where an in-store sale was rung up. */
+export type StationId = 'pos_1' | 'pos_2' | 'pos_3' | 'virtual'
+
+export interface Station {
+  id: StationId
+  /** e.g. "POS.1", "Virtual POS" */
+  name: string
+  /** A physical register, or a staff device (phone/computer) acting as one. */
+  kind: 'terminal' | 'virtual'
+  /** Short label for the badge, e.g. "P1". */
+  badge: string
+}
+
 /** Order Progress steps, in order. `completedSteps` counts how many are done (0–4). */
 export const PROGRESS_STEPS = ['Baking', 'Icing', 'Decorating', 'Review'] as const
 
@@ -70,6 +83,8 @@ export interface Order {
   delivery: DeliveryDetails | null
   status: OrderStatus
   channel: SalesChannel
+  /** In-store orders only: the station that took the sale. */
+  station: StationId | null
   /** The pickup window. */
   dueStart: string
   dueEnd: string

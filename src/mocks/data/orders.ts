@@ -1,5 +1,12 @@
 import type { Customer } from '@/types/customers'
-import type { Order, OrderItem, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Store } from '@/types/orders'
+import type { Order, OrderItem, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Station, StationId, Store } from '@/types/orders'
+
+export const STATIONS: Station[] = [
+  { id: 'pos_1', name: 'POS.1', kind: 'terminal', badge: 'P1' },
+  { id: 'pos_2', name: 'POS.2', kind: 'terminal', badge: 'P2' },
+  { id: 'pos_3', name: 'POS.3', kind: 'terminal', badge: 'P3' },
+  { id: 'virtual', name: 'Virtual POS', kind: 'virtual', badge: 'V' },
+]
 
 export const STORES: Store[] = [
   { id: 'store_bryn_mawr', name: '604 W. Lancaster Ave.', city: 'Bryn Mawr, PA', zip: '19010' },
@@ -226,6 +233,8 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
         store: chance(0.8) ? STORES[0]! : STORES[1]!,
         status: canceled ? 'canceled' : 'confirmed',
         channel,
+        // POS.3 is the busy front counter; deterministic so the rest of the seed is unchanged.
+        station: channel === 'in_store' ? (['pos_3', 'pos_3', 'pos_1', 'virtual', 'pos_2', 'pos_3'] as StationId[])[number % 6]! : null,
         dueStart: dueStart.toISOString(),
         dueEnd: dueEnd.toISOString(),
         items,

@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { ChevronLeft, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { CreateDropdown } from '@/components/layout/CreateMenu'
 import { Logo } from '@/components/layout/Logo'
 import { NavRow } from '@/components/layout/NavRow'
 import { APP_VERSION, navGroups } from '@/lib/nav'
@@ -22,13 +23,15 @@ export function Sidebar() {
       </div>
 
       <div className="px-4">
-        <button
-          type="button"
-          className="flex h-9 w-full items-center justify-center gap-2 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 hover:bg-accent-hover active:shadow-sm disabled:pointer-events-none disabled:opacity-50"
-        >
-          <Plus size={16} />
-          Create
-        </button>
+        <CreateDropdown>
+          <button
+            type="button"
+            className="flex h-9 w-full items-center justify-center gap-2 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 hover:bg-accent-hover active:shadow-sm disabled:pointer-events-none disabled:opacity-50"
+          >
+            <Plus size={16} />
+            Create
+          </button>
+        </CreateDropdown>
       </div>
 
       <nav aria-label="Main" className="px-2 pt-3 pb-2">

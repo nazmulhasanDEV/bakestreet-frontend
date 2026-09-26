@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, ListFilter, RotateCw, ShoppingBag } from 'lucide-react'
+import { CalendarDays, ListFilter, MonitorSmartphone, RotateCw, ShoppingBag } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardLabel } from '@/components/ui/Card'
@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { dashboardService } from '@/services/dashboardService'
-import type { Breakdown } from '@/types/dashboard'
+import type { Breakdown, StationSummary } from '@/types/dashboard'
 import type { Cents } from '@/types/domain'
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -120,6 +120,34 @@ function FulfillmentCard({
   )
 }
 
+const methodLabels = { card: 'Card', cash: 'Cash', other: 'Other' } as const
+
+function StationCard({ station }: { station: StationSummary }) {
+  return (
+    <Card className="py-4">
+      <div className="flex items-center gap-2">
+        {station.kind === 'virtual' ? (
+          <MonitorSmartphone size={24} strokeWidth={1.5} className="text-text-muted" aria-hidden />
+        ) : (
+          <span className="flex size-8 items-center justify-center rounded-full bg-gold/60 text-sm font-semibold text-text" aria-hidden>
+            {station.badge}
+          </span>
+        )}
+        <CardLabel>{station.name}</CardLabel>
+      </div>
+      <p className="mt-2 text-base font-bold text-text tabular">{formatMoney(station.amount)}</p>
+      <p className="mt-1 text-xs text-text-muted">
+        {station.orderCount} {station.orderCount === 1 ? 'order' : 'orders'}
+      </p>
+      {station.byMethod.length > 0 ? (
+        <p className="mt-3 text-xs text-text-muted tabular">
+          {station.byMethod.map((m) => `${methodLabels[m.key]} ${formatMoney(m.amount)}`).join(' · ')}
+        </p>
+      ) : null}
+    </Card>
+  )
+}
+
 function DashboardSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
@@ -135,6 +163,11 @@ function DashboardSkeleton() {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[repeat(auto-fit,minmax(19rem,1fr))]">
         <Skeleton className="h-28 rounded" />
         <Skeleton className="h-28 rounded" />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-32 rounded" />
+        ))}
       </div>
     </div>
   )
@@ -208,6 +241,21 @@ export function Dashboard() {
                 <FulfillmentCard icon={ShoppingBag} label="To-Go" {...data.toGo} />
                 <FulfillmentCard icon={CalendarDays} label="Future" {...data.future} />
               </div>
+            </section>
+
+            <section aria-labelledby="stations-heading">
+              <h2 id="stations-heading" className="pt-2 pb-3 text-xs font-medium tracking-widest text-text-muted uppercase">
+                Stations
+              </h2>
+              {data.stations.length === 0 ? (
+                <Card className="py-6 text-center text-sm text-text-muted">No in-store sales yet today.</Card>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+                  {data.stations.map((station) => (
+                    <StationCard key={station.id} station={station} />
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}
