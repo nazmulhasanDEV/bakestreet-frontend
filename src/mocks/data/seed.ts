@@ -3,7 +3,7 @@ import { createNotificationsSeed } from '@/mocks/data/notifications'
 import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
-import type { MessagingSettings, Order, OrderEvent, OrderMessage, PrintingSettings } from '@/types/orders'
+import type { MessagingSettings, Order, OrderEvent, OrderMessage, PaymentSettings, PrintingSettings } from '@/types/orders'
 import type { SupportConversationStatus, SupportMessage, SupportPreferences } from '@/types/support'
 
 export const SUPPORT_NAME = 'BakeStreet'
@@ -42,6 +42,7 @@ export interface MockDb {
   orderMessages: Record<string, OrderMessage[]>
   printing: PrintingSettings
   messaging: MessagingSettings
+  payments: PaymentSettings
   notifications: {
     items: AppNotification[]
     /**
@@ -52,7 +53,7 @@ export interface MockDb {
   }
 }
 
-export const DB_VERSION = 11
+export const DB_VERSION = 14
 
 export function greetingMessage(conversationId: string, createdAt: string): DbSupportMessage {
   return {
@@ -93,6 +94,7 @@ export function createSeed(now = new Date()): MockDb {
     orderMessages: createOrderMessagesSeed(orders, 'The Bakery House'),
     printing: { receiptPrinterConfigured: false },
     messaging: { smsConfigured: false },
+    payments: { cardReaderConfigured: false },
     notifications: {
       items: createNotificationsSeed(now),
       acknowledgedOrderIds: [],

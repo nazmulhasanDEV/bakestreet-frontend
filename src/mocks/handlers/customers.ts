@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { getDb, save } from '@/mocks/db'
 import { allOrders } from '@/mocks/handlers/orders'
+import { storedPhone } from '@/mocks/phone'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import {
   CUSTOMER_NOTES_MAX_LENGTH,
@@ -22,14 +23,6 @@ const notFound = () => errorResponse(404, 'This customer no longer exists.')
 
 function customerOrders(id: string) {
   return isEmptyDataForced() ? [] : allOrders().filter((o) => o.customer.id === id)
-}
-
-/** "+1 (610) 555-0123" from any input with 10 digits (optionally with a leading 1). */
-function normalizePhone(raw: string): string | null {
-  let digits = raw.replace(/\D/g, '')
-  if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1)
-  if (digits.length !== 10) return null
-  return `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
 }
 
 export const customerHandlers = [
@@ -68,8 +61,8 @@ export const customerHandlers = [
       else next.name = name
     }
     if (input.phone !== undefined) {
-      const phone = normalizePhone(String(input.phone))
-      if (!phone) fieldErrors.phone = 'Enter a 10-digit US phone number.'
+      const phone = storedPhone(String(input.phone))
+      if (!phone) fieldErrors.phone = 'Enter a valid phone number (add +country code for numbers outside the US).'
       else next.phone = phone
     }
     if (input.email !== undefined) {

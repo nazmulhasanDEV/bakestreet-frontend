@@ -3,6 +3,7 @@ import type {
   ListOrdersParams,
   OrderDetailResponse,
   MessagingSettings,
+  PaymentSettings,
   OrderMessagesResponse,
   SendOrderMessageRequest,
   SendOrderMessageResponse,
@@ -87,6 +88,8 @@ export const orderService = {
     }),
 
   messagingSettings: () => apiRequest<MessagingSettings>('/settings/messaging'),
+
+  paymentSettings: () => apiRequest<PaymentSettings>('/settings/payments'),
 
   messages: (id: string) => apiRequest<OrderMessagesResponse>(`/orders/${encodeURIComponent(id)}/messages`),
 

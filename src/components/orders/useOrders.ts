@@ -187,6 +187,10 @@ export function useSendOrderMessage(orderId: string) {
   })
 }
 
+export function usePaymentSettings() {
+  return useQuery({ queryKey: ['settings', 'payments'], queryFn: orderService.paymentSettings, staleTime: 5 * 60_000 })
+}
+
 export function useMessagingSettings(enabled: boolean) {
   return useQuery({ queryKey: ['settings', 'messaging'], queryFn: orderService.messagingSettings, enabled, staleTime: 5 * 60_000 })
 }

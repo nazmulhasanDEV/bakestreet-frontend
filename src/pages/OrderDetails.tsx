@@ -107,6 +107,12 @@ function PaymentSection({ order }: { order: Order }) {
             <dt className="text-text-muted">Items subtotal ({order.items.length})</dt>
             <dd className="text-text tabular">{formatMoney(subtotal)}</dd>
           </div>
+          {order.tax > 0 ? (
+            <div className="flex justify-between">
+              <dt className="text-text-muted">Sales tax</dt>
+              <dd className="text-text tabular">{formatMoney(order.tax)}</dd>
+            </div>
+          ) : null}
           {order.delivery ? (
             <div className="flex justify-between">
               <dt className="text-text-muted">Delivery</dt>

@@ -10,7 +10,7 @@ export const STATIONS: Station[] = [
 
 export const STORES: Store[] = [
   { id: 'store_bryn_mawr', name: '604 W. Lancaster Ave.', city: 'Bryn Mawr, PA', zip: '19010' },
-  { id: 'store_ardmore', name: '35 W Lancaster Ave', city: 'Ardmore, PA', zip: '19003' },
+  { id: 'store_paoli', name: '35 W Lancaster Ave', city: 'Paoli, PA', zip: '19301' },
 ]
 
 // Fictional customers.
@@ -238,6 +238,7 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
         dueStart: dueStart.toISOString(),
         dueEnd: dueEnd.toISOString(),
         items,
+        tax: 0,
         total,
         tip,
         payments,

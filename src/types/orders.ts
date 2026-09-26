@@ -89,7 +89,9 @@ export interface Order {
   dueStart: string
   dueEnd: string
   items: OrderItem[]
-  /** Items plus any delivery fee (tip excluded). */
+  /** Sales tax charged on the order (0 for orders placed before tax was tracked). */
+  tax: Cents
+  /** Items plus tax and any delivery fee (tip excluded). */
   total: Cents
   tip: Cents
   payments: OrderPayment[]
@@ -220,6 +222,12 @@ export interface SendOrderMessageRequest {
 
 export interface SendOrderMessageResponse {
   message: OrderMessage
+}
+
+// GET /api/settings/payments
+export interface PaymentSettings {
+  /** A card reader is paired for in-store card payments. */
+  cardReaderConfigured: boolean
 }
 
 // GET /api/settings/messaging

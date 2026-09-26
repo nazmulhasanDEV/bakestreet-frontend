@@ -96,6 +96,7 @@ export function ReceiptDocument({ order, businessName, policy }: ReceiptDocument
             : `${order.store.name}, ${order.store.city} ${order.store.zip}`}
         </p>
       </Row>
+      {order.tax > 0 ? <Row label="Sales tax" amount={formatMoney(order.tax)} /> : null}
       <Row label="Tip" amount={formatMoney(order.tip)} />
       <Row label="Total amount due" amount={formatMoney(totalDue)} bold />
       <div className="space-y-4 border-b border-dashed border-border py-4">

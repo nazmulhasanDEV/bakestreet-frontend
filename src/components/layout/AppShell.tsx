@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
 import { SupportWidget } from '@/components/support/SupportWidget'
 import { useSupportConversations, useSupportReplySound } from '@/components/support/useSupport'
+import { onOpenSupportChat } from '@/lib/supportChat'
 
 export function AppShell() {
   const searchRef = useRef<HTMLInputElement>(null)
@@ -17,6 +18,8 @@ export function AppShell() {
     setSupportOpen(false)
     helpButtonRef.current?.focus()
   }, [])
+
+  useEffect(() => onOpenSupportChat(() => setSupportOpen(true)), [])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
