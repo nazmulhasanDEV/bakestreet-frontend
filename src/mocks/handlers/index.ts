@@ -1,4 +1,5 @@
 import { catalogHandlers } from '@/mocks/handlers/catalog'
+import { catalogListHandlers } from '@/mocks/handlers/catalogList'
 import { customerHandlers } from '@/mocks/handlers/customers'
 import { dashboardHandlers } from '@/mocks/handlers/dashboard'
 import { itemizedOrderHandlers } from '@/mocks/handlers/itemizedOrders'
@@ -9,4 +10,4 @@ import { quickChargeHandlers } from '@/mocks/handlers/quickCharge'
 import { supportHandlers } from '@/mocks/handlers/support'
 import { userHandlers } from '@/mocks/handlers/user'
 
-export const handlers = [...userHandlers, ...supportHandlers, ...notificationHandlers, ...orderHandlers, ...customerHandlers, ...dashboardHandlers, ...quickChargeHandlers, ...catalogHandlers, ...photoHandlers, ...itemizedOrderHandlers]
+export const handlers = [...userHandlers, ...supportHandlers, ...notificationHandlers, ...orderHandlers, ...customerHandlers, ...dashboardHandlers, ...quickChargeHandlers, ...catalogHandlers, ...catalogListHandlers, ...photoHandlers, ...itemizedOrderHandlers]

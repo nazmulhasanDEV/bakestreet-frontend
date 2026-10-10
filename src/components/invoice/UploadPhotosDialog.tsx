@@ -50,7 +50,7 @@ export function UploadPhotosDialog({ open, onOpenChange, onUploaded }: UploadPho
         <Dialog.Content
           aria-describedby={undefined}
           className={cn(
-            'support-panel-in fixed z-[70] flex flex-col overflow-hidden bg-surface shadow-2xl outline-none',
+            'support-panel-in fixed z-[70] flex flex-col overflow-clip bg-surface shadow-2xl outline-none',
             'inset-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]',
             'md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(38rem,calc(100dvh-4rem))] md:w-[min(48rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded md:pt-0 md:pb-0',
           )}

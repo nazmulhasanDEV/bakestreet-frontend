@@ -4,6 +4,7 @@ import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
 import type { LibraryPhoto } from '@/types/photos'
+import type { CatalogItem, CatalogListItem, CreateCatalogItemRequest } from '@/types/catalog'
 import type { MessagingSettings, Order, OrderEvent, OrderMessage, PaymentSettings, PrintingSettings } from '@/types/orders'
 import type { SupportConversationStatus, SupportMessage, SupportPreferences } from '@/types/support'
 
@@ -54,6 +55,10 @@ export interface MockDb {
   }
   /** Photos added to the library, newest first (the sample library itself ships in code). Optional for older saved databases. */
   photoUploads?: LibraryPhoto[]
+  /** Items added from Catalog → Add Item (the built-in catalog ships in code). Optional for older saved databases. */
+  catalogCreated?: { item: CatalogItem; listing: CatalogListItem; input?: CreateCatalogItemRequest }[]
+  /** Built-in items changed with ⋮ → Edit, by id: they replace the built-in version. */
+  catalogEdited?: Record<string, { item: CatalogItem; listing: CatalogListItem; input: CreateCatalogItemRequest }>
 }
 
 export const DB_VERSION = 14

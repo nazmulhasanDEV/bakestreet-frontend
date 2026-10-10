@@ -46,10 +46,10 @@ export function MobileBottomNav() {
             </CreateSheet>
           </div>
 
-          <button type="button" className={tabClasses}>
+          <NavLink to="/catalog" className={({ isActive }) => cn(tabClasses, isActive && 'text-accent')}>
             <ShoppingCart size={22} strokeWidth={1.75} />
             Catalog
-          </button>
+          </NavLink>
           <button
             type="button"
             aria-haspopup="dialog"

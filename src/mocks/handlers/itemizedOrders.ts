@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
-import { CATALOG } from '@/mocks/data/catalog'
+import { findCatalogItem } from '@/mocks/catalogStore'
 import { STORES } from '@/mocks/data/orders'
 import { dayKey, parseDay } from '@/mocks/handlers/orders'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
@@ -20,16 +20,22 @@ const isInt = (n: unknown, min: number, max: number): n is number => Number.isIn
 function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
   const n = `Item ${index + 1}`
   if (line?.itemId === 'custom') return priceCustomLine(line, n)
-  const item = CATALOG.items.find((i) => i.id === line?.itemId)
+  const item = findCatalogItem(line?.itemId)
   if (!item) return `${n} is no longer in the catalog. Remove it and add it again.`
   if (!isInt(line.quantity, 1, 999)) return `${item.name}: enter a quantity from 1 to 999.`
-  if (!Array.isArray(line.options) || line.options.length !== item.optionGroups.length) return `${item.name}: choose an option in every section.`
+  if (!Array.isArray(line.options) || line.options.some((o) => !item.optionGroups.some((g) => g.id === o?.groupId))) return `${item.name}: choose an option in every section.`
 
   let unit = 0
+  // The size's price, for add-ons priced as a percent of it (the base group always comes first).
+  let basePrice = 0
   const options: OrderItem['options'] = []
-  for (const [g, group] of item.optionGroups.entries()) {
-    const picked = line.options[g]!
-    if (picked.groupId !== group.id) return `${item.name}: choose an option in every section.`
+  for (const group of item.optionGroups) {
+    const picked = line.options.find((o) => o.groupId === group.id)
+    // Optional groups (added with "Field is Required" off) may be skipped.
+    if (!picked) {
+      if (group.required === false) continue
+      return `${item.name}: choose a ${group.name.toLowerCase()}.`
+    }
     if (picked.choiceId === null) {
       // CUSTOM: the cashier's own name and price.
       const name = typeof picked.name === 'string' ? picked.name.trim() : ''
@@ -38,22 +44,30 @@ function priceLine(line: CreateOrderRequest['lines'][number], index: number): { 
       // The surcharge is optional: a custom choice with none costs nothing extra (even a custom size).
       if (!isInt(picked.price, 0, MAX_CUSTOM_PRICE)) return `${item.name}: enter a valid surcharge for the custom ${group.name.toLowerCase()}.`
       unit += picked.price
+      if (group.kind === 'base') basePrice = picked.price
       options.push({ label: group.name, value: name, priceDelta: picked.price })
     } else {
       const choice = group.choices.find((c) => c.id === picked.choiceId)
       if (!choice) return `${item.name}: that ${group.name.toLowerCase()} is no longer available.`
-      unit += choice.price
-      options.push({ label: group.name, value: choice.name, priceDelta: choice.price })
+      const price = choice.percent ? Math.round((basePrice * choice.percent) / 100) : choice.price
+      unit += price
+      if (group.kind === 'base') basePrice = price
+      options.push({ label: group.name, value: choice.name, priceDelta: price })
     }
   }
 
   const request = line.notes?.specialRequest?.trim() ?? ''
   const inscription = line.notes?.inscription?.trim() ?? ''
   if ((request || inscription) && item.noteFields.length === 0) return `${item.name} doesn't take notes.`
-  if (request.length > 500) return `${item.name}: the special request can be at most 500 characters.`
-  if (inscription.length > 60) return `${item.name}: the inscription can be at most 60 characters.`
-  if (request) options.push({ label: 'Special Request', value: request })
-  if (inscription) options.push({ label: 'Inscription', value: inscription })
+  const ns = item.noteSettings ?? {}
+  const requestMax = ns.specialRequest?.maxLength ?? 500
+  const inscriptionMax = ns.inscription?.maxLength ?? 60
+  if (request.length > requestMax) return `${item.name}: ${(ns.specialRequest?.label ?? 'the special request').toLowerCase()} can be at most ${requestMax} characters.`
+  if (inscription.length > inscriptionMax) return `${item.name}: the inscription can be at most ${inscriptionMax} characters.`
+  if (ns.specialRequest?.required && !request) return `${item.name}: ${ns.specialRequest.label} is required.`
+  if (ns.inscription?.required && !inscription) return `${item.name}: ${ns.inscription.label} is required.`
+  if (request) options.push({ label: ns.specialRequest?.label ?? 'Special Request', value: request })
+  if (inscription) options.push({ label: ns.inscription?.label ?? 'Inscription', value: inscription })
 
   const photoIds = Array.isArray(line.photoIds) ? line.photoIds : []
   const field = item.photoField
@@ -63,7 +77,12 @@ function priceLine(line: CreateOrderRequest['lines'][number], index: number): { 
     if (photoIds.length > field.maxPhotos) return `${item.name}: up to ${field.maxPhotos} photos.`
     const photos = photoIds.map(findLibraryPhoto)
     if (photos.some((p) => !p)) return `${item.name}: a photo was removed from the library. Pick it again.`
-    if (photos.length) options.push({ label: field.label, value: photos.map((p) => p!.name).join(', ') })
+    if (photos.length) {
+      // "Have Surcharge For Photo Upload": charged once, whatever the number of photos.
+      const surcharge = field.surcharge ?? 0
+      unit += surcharge
+      options.push({ label: field.label, value: photos.map((p) => p!.name).join(', '), ...(surcharge ? { priceDelta: surcharge } : {}) })
+    }
   }
 
   return {

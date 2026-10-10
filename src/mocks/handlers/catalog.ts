@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
-import { CATALOG, CUSTOM_ITEM_TAGS, ITEM_TYPES } from '@/mocks/data/catalog'
+import { CUSTOM_ITEM_TAGS, ITEM_TYPES } from '@/mocks/data/catalog'
+import { catalogCategories, catalogItems, findCatalogItem } from '@/mocks/catalogStore'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import { itemVariant, type CatalogVariantsResponse, type ItemVariant } from '@/lib/itemVariants'
 import type { CatalogCategoriesResponse, CatalogItemResponse, CatalogItemsResponse, CatalogItemTypesResponse, CustomItemTagsResponse } from '@/types/catalog'
@@ -16,7 +17,8 @@ export const catalogHandlers = [
     const failure = await simulateNetwork()
     if (failure) return failure
     const q = normalize(new URL(request.url).searchParams.get('q') ?? '')
-    const categories = isEmptyDataForced() ? [] : CATALOG.categories.filter((c) => wordStartsWith(c.name, q))
+    // Empty categories stay out of "+ Standard item" until something is added to them.
+    const categories = isEmptyDataForced() ? [] : catalogCategories().filter((c) => c.itemCount > 0 && wordStartsWith(c.name, q))
     return HttpResponse.json<CatalogCategoriesResponse>({ categories })
   }),
 
@@ -27,10 +29,10 @@ export const catalogHandlers = [
     const categoryId = url.searchParams.get('categoryId')
     const q = normalize(url.searchParams.get('q') ?? '')
     if (!categoryId && !q) return errorResponse(400, 'Pass a categoryId or a search term.')
-    if (categoryId && !CATALOG.categories.some((c) => c.id === categoryId)) return errorResponse(404, 'This category no longer exists.')
+    if (categoryId && !catalogCategories().some((c) => c.id === categoryId)) return errorResponse(404, 'This category no longer exists.')
     const matches = isEmptyDataForced()
       ? []
-      : CATALOG.items.filter((i) => (!categoryId || i.categoryId === categoryId) && wordStartsWith(i.name, q))
+      : catalogItems().filter((i) => (!categoryId || i.categoryId === categoryId) && wordStartsWith(i.name, q))
     matches.sort(byName)
     return HttpResponse.json<CatalogItemsResponse>({ items: matches.slice(0, MAX_ITEMS), total: matches.length })
   }),
@@ -38,7 +40,7 @@ export const catalogHandlers = [
   http.get('/api/catalog/items/:id', async ({ params }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
-    const item = CATALOG.items.find((i) => i.id === params.id)
+    const item = findCatalogItem(params.id)
     if (!item) return errorResponse(404, 'This item is no longer in the catalog.')
     return HttpResponse.json<CatalogItemResponse>({ item })
   }),
@@ -59,7 +61,7 @@ export const catalogHandlers = [
   // for the V1–V6 badges on category tiles. See docs/catalog-item-variants.md.
   http.get('/api/dev/catalog-variants', () => {
     const categories: Record<string, ItemVariant[]> = {}
-    for (const item of CATALOG.items) {
+    for (const item of catalogItems()) {
       const list = (categories[item.categoryId] ??= [])
       const v = itemVariant(item)
       if (!list.includes(v)) list.push(v)

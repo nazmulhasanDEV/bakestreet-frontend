@@ -166,3 +166,35 @@
     opacity: 0.6;
   }
 }
+
+/* Slim, quiet scrollbar for long scrolling panels: a thin rounded thumb on a clear track, darker on hover,
+   space kept for it so content doesn't shift, and smooth scrolling (unless reduced motion is asked for). */
+@utility scroll-soft {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+  scroll-behavior: smooth;
+
+  &:hover {
+    scrollbar-color: var(--color-text-faint) transparent;
+  }
+  &::-webkit-scrollbar {
+    width: 10px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: var(--color-border) padding-box;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background: var(--color-text-faint) padding-box;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    scroll-behavior: auto;
+  }
+}

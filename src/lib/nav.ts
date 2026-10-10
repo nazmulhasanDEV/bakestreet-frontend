@@ -28,7 +28,7 @@ export const navGroups: NavItem[][] = [
     { label: 'Quotes', icon: Banknote },
     { label: 'Orders', icon: ShoppingBag, to: '/orders' },
   ],
-  [{ label: 'Catalog', icon: ShoppingCart }],
+  [{ label: 'Catalog', icon: ShoppingCart, to: '/catalog' }],
   [
     {
       label: 'Planner',

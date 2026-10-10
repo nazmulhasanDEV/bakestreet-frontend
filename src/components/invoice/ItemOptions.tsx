@@ -13,7 +13,7 @@ import { useCatalogItem } from '@/components/invoice/useCatalog'
 import { ApiError } from '@/services/http'
 import { PhotoGallery } from '@/components/invoice/PhotoGallery'
 import { PhotoLibraryDialog } from '@/components/invoice/PhotoLibraryDialog'
-import type { CatalogItem, CatalogOptionGroup, PhotoField } from '@/types/catalog'
+import type { CatalogItem, CatalogOptionGroup, NoteFieldSettings, PhotoField } from '@/types/catalog'
 import { EMPTY_NOTES, type InvoiceLine, type LineNotes, type LineOption, type LinePhoto } from '@/components/invoice/draft'
 
 const MAX_QTY = 999
@@ -136,10 +136,12 @@ interface Selection {
 }
 
 /** Turns one group's selection into a line option, or the reasons it can't be one yet. */
-function resolve(group: CatalogOptionGroup, sel: Selection): { option: LineOption | null; errors: { name: string | null; price: string | null } } {
+/** `basePrice`: the chosen size's price, for add-ons priced as a percent of it. */
+function resolve(group: CatalogOptionGroup, sel: Selection, basePrice = 0): { option: LineOption | null; errors: { name: string | null; price: string | null } } {
   if (sel.choiceId !== CUSTOM) {
     const c = group.choices.find((ch) => ch.id === sel.choiceId)
-    return { option: c ? { groupId: group.id, groupName: group.name, choiceId: c.id, name: c.name, price: c.price } : null, errors: { name: null, price: null } }
+    const price = c?.percent ? Math.round((basePrice * c.percent) / 100) : (c?.price ?? 0)
+    return { option: c ? { groupId: group.id, groupName: group.name, choiceId: c.id, name: c.name, price } : null, errors: { name: null, price: null } }
   }
   const errors = customErrors(sel.customName, sel.customPrice)
   const price = sel.customPrice.trim() ? parseFee(sel.customPrice)! : 0
@@ -164,7 +166,8 @@ function initialSelection(group: CatalogOptionGroup, line?: InvoiceLine): Select
   if (saved && saved.choiceId === null) return { choiceId: CUSTOM, customName: saved.name, customPrice: saved.price ? (saved.price / 100).toFixed(2) : '' }
   if (saved && group.choices.some((c) => c.id === saved.choiceId)) return { choiceId: saved.choiceId, customName: '', customPrice: '' }
   // The catalog's usual choice, or the only one there is.
-  const only = group.choices.length === 1 && !group.allowCustom ? group.choices[0]!.id : null
+  // (Never for an optional group: skipping it must stay the default.)
+  const only = group.choices.length === 1 && !group.allowCustom && group.required !== false ? group.choices[0]!.id : null
   return { choiceId: group.defaultChoiceId ?? only, customName: '', customPrice: '' }
 }
 
@@ -367,7 +370,8 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
   const addedPrice = sel.customPrice.trim() ? (parseFee(sel.customPrice) ?? 0) : 0
 
   return (
-    <Panel title={option ? <DoneHeading label={group.name} value={option.name} /> : `Select ${group.name}`}>
+    <Panel title={option ? <DoneHeading label={group.name} value={option.name} /> : `Select ${group.name}${group.required === false ? ' (optional)' : ''}`}>
+      {group.description ? <p className="-mt-2 mb-4 text-sm text-text-muted">{group.description}</p> : null}
       <fieldset>
         <legend className="sr-only">{group.name}</legend>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-6">
@@ -377,7 +381,11 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
               <span className="text-[15px] leading-6 text-text uppercase">{c.name}</span>
               {c.description ? <span className="text-xs leading-5 text-text">{c.description}</span> : null}
               {/* Add-ons only show a price when they cost extra. */}
-              {group.kind === 'base' || c.price > 0 ? <span className="text-sm text-text-muted tabular">{formatMoney(c.price)}</span> : null}
+              {c.percent ? (
+                <span className="text-sm text-text-muted tabular">+{c.percent}%</span>
+              ) : group.kind === 'base' || c.price > 0 ? (
+                <span className="text-sm text-text-muted tabular">{formatMoney(c.price)}</span>
+              ) : null}
             </label>
           ))}
           {group.allowCustom && added ? (
@@ -413,7 +421,16 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
         </div>
       </fieldset>
 
-      {touched && !sel.choiceId ? (
+      {group.required === false && sel.choiceId ? (
+        <button
+          type="button"
+          onClick={() => onChange({ ...sel, choiceId: null })}
+          className="mt-3 flex min-h-11 items-center rounded px-2 text-sm text-accent underline underline-offset-2 transition-colors duration-150 active:bg-accent-tint lg:min-h-8 lg:hover:bg-accent-tint"
+        >
+          Clear {plainName(group.name).toLowerCase()} (it&apos;s optional)
+        </button>
+      ) : null}
+      {touched && !sel.choiceId && group.required !== false ? (
         <p role="alert" className="mt-4 text-sm text-danger">
           Select a {plainName(group.name).toLowerCase()}.
         </p>
@@ -461,13 +478,23 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
   const qtyError = Number.isNaN(qty) || qty < minQty || qty > MAX_QTY ? `Enter a quantity from ${minQty} to ${MAX_QTY}.` : null
   const removing = editing && qty === 0
 
-  const options = item.optionGroups.map((g) => resolve(g, selections[g.id]!).option)
+  // The size first (the base group leads), then add-ons that may be a percent of it.
+  const baseGroup = item.optionGroups.find((g) => g.kind === 'base')
+  const basePrice = baseGroup ? (resolve(baseGroup, selections[baseGroup.id]!).option?.price ?? 0) : 0
+  const options = item.optionGroups.map((g) => resolve(g, selections[g.id]!, basePrice).option)
   const photosDone = !item.photoField?.required || photos.length > 0
-  const complete = options.every(Boolean) && photosDone
+  // Required Notes-tab fields (set on Add Field) must be filled in too.
+  const notesDone = (['specialRequest', 'inscription'] as const).every(
+    (f) => !item.noteFields.includes(f) || !item.noteSettings?.[f]?.required || (f === 'specialRequest' ? notes.specialRequest : notes.inscription).trim(),
+  )
+  // "Have Surcharge For Photo Upload": once, as soon as a photo is attached.
+  const photoSurcharge = photos.length > 0 ? (item.photoField?.surcharge ?? 0) : 0
+  // Groups added with "Field is Required" off may be left empty.
+  const complete = options.every((o, i) => o || item.optionGroups[i]!.required === false) && photosDone && notesDone
   const valid = removing || (complete && !qtyError)
   // The total shows as soon as the price-setting choice is made; add-ons join it as they're picked.
   const base = options.find((o, i) => o && item.optionGroups[i]!.kind === 'base')
-  const total = base && !qtyError ? options.reduce((sum, o) => sum + (o?.price ?? 0), 0) * qty : 0
+  const total = base && !qtyError ? (options.reduce((sum, o) => sum + (o?.price ?? 0), 0) + photoSurcharge) * qty : 0
 
   function save() {
     setTouched(true)
@@ -475,7 +502,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
     if (!valid) return
     if (removing) return onRemove?.()
     const trimmed = { specialRequest: notes.specialRequest.trim(), inscription: notes.inscription.trim() }
-    onSave({ itemId: item.id, name: item.name, imageUrl: item.imageUrl, quantity: qty, options: options as LineOption[], notes: trimmed, photos, taxable })
+    onSave({ itemId: item.id, name: item.name, imageUrl: item.imageUrl, quantity: qty, options: options.filter((o): o is LineOption => o !== null), notes: trimmed, photos, ...(photoSurcharge ? { photoSurcharge } : {}), taxable })
   }
 
   // With a Notes tab, the bottom button walks through it first ("Continue"), then saves.
@@ -546,7 +573,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
             ) : null}
 
             {tab === 'notes' ? (
-              <NotesPanel fields={item.noteFields} notes={notes} onChange={setNotes} />
+              <NotesPanel item={item} notes={notes} onChange={setNotes} touched={touched} />
             ) : (
               <>
                 {item.optionGroups.map((g) => (
@@ -630,53 +657,70 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
   )
 }
 
-const SPECIAL_REQUEST_MAX = 500
-const INSCRIPTION_MAX = 60
+/** Built-in Notes-tab fields (items from the bakery's catalog). */
+const NOTE_DEFAULTS: Record<'specialRequest' | 'inscription', NoteFieldSettings> = {
+  specialRequest: { label: 'Special Request', hint: 'At our discretion, we will try to accommodate your request on a best-effort basis.', maxLength: 500, required: false },
+  inscription: { label: 'Inscription', hint: '', maxLength: 60, required: false },
+}
 
-function NotesPanel({ fields, notes, onChange }: { fields: CatalogItem['noteFields']; notes: LineNotes; onChange: (notes: LineNotes) => void }) {
+/** The Notes tab. Items made with Add Item bring their own label, hint, length limit and required flag. */
+function NotesPanel({ item, notes, onChange, touched }: { item: CatalogItem; notes: LineNotes; onChange: (notes: LineNotes) => void; touched: boolean }) {
+  const request = { ...NOTE_DEFAULTS.specialRequest, ...item.noteSettings?.specialRequest }
+  const inscription = { ...NOTE_DEFAULTS.inscription, ...item.noteSettings?.inscription }
+  const missing = (s: NoteFieldSettings, v: string) => touched && s.required && !v.trim()
   return (
     <section id="item-notes-top" role="tabpanel" aria-label="Notes" className="scroll-mt-4 space-y-6 rounded bg-surface px-4 pt-10 pb-10">
-      {fields.includes('specialRequest') ? (
+      {item.noteFields.includes('specialRequest') ? (
         <div>
           <label htmlFor="note-request" className="sr-only">
-            Special Request
+            {request.label}
+            {request.required ? ' (required)' : ''}
           </label>
           <textarea
             id="note-request"
             rows={3}
             value={notes.specialRequest}
             onChange={(e) => onChange({ ...notes, specialRequest: e.target.value })}
-            maxLength={SPECIAL_REQUEST_MAX}
-            placeholder="Special Request"
+            maxLength={request.maxLength}
+            placeholder={`${request.label}${request.required ? ' *' : ''}`}
             aria-describedby="note-request-hint"
-            className="block w-full resize-y rounded border border-border bg-surface px-3.5 py-4 text-base text-text outline-none transition-colors duration-150 placeholder:text-text-muted focus:border-accent lg:hover:border-text-faint"
+            aria-invalid={missing(request, notes.specialRequest)}
+            className={cn(
+              'block w-full resize-y rounded border bg-surface px-3.5 py-4 text-base text-text outline-none transition-colors duration-150 placeholder:text-text-muted focus:border-accent lg:hover:border-text-faint',
+              missing(request, notes.specialRequest) ? 'border-danger' : 'border-border',
+            )}
           />
           <p id="note-request-hint" className="mt-1 flex justify-between gap-4 px-3.5 text-xs text-text-muted">
-            <span>At our discretion, we will try to accommodate your request on a best-effort basis.</span>
-            {notes.specialRequest.length > SPECIAL_REQUEST_MAX - 100 ? (
+            <span className={cn(missing(request, notes.specialRequest) && 'text-danger')}>{missing(request, notes.specialRequest) ? `${request.label} is required.` : request.hint}</span>
+            {notes.specialRequest.length > request.maxLength * 0.8 ? (
               <span className="shrink-0 tabular">
-                {notes.specialRequest.length}/{SPECIAL_REQUEST_MAX}
+                {notes.specialRequest.length}/{request.maxLength}
               </span>
             ) : null}
           </p>
         </div>
       ) : null}
-      {fields.includes('inscription') ? (
+      {item.noteFields.includes('inscription') ? (
         <div>
           <label htmlFor="note-inscription" className="sr-only">
-            Inscription
+            {inscription.label}
+            {inscription.required ? ' (required)' : ''}
           </label>
           <input
             id="note-inscription"
             value={notes.inscription}
             onChange={(e) => onChange({ ...notes, inscription: e.target.value })}
-            maxLength={INSCRIPTION_MAX}
-            placeholder="Inscription"
+            maxLength={inscription.maxLength}
+            placeholder={`${inscription.label}${inscription.required ? ' *' : ''}`}
             aria-describedby="note-inscription-hint"
-            className={cn(fieldClass, 'px-3.5 placeholder:text-text-muted')}
+            aria-invalid={missing(inscription, notes.inscription)}
+            className={cn(fieldClass, 'px-3.5 placeholder:text-text-muted', missing(inscription, notes.inscription) && 'border-danger')}
           />
-          <p id="note-inscription-hint" className={cn('mt-1 px-3.5 text-right text-xs text-text-muted tabular', !notes.inscription && 'sr-only')}>
-            {notes.inscription.length}/{INSCRIPTION_MAX} characters
+          <p id="note-inscription-hint" className="mt-1 flex justify-between gap-4 px-3.5 text-xs text-text-muted">
+            <span className={cn(missing(inscription, notes.inscription) && 'text-danger')}>{missing(inscription, notes.inscription) ? `${inscription.label} is required.` : inscription.hint}</span>
+            <span className={cn('shrink-0 tabular', !notes.inscription && 'sr-only')}>
+              {notes.inscription.length}/{inscription.maxLength} characters
+            </span>
           </p>
         </div>
       ) : null}

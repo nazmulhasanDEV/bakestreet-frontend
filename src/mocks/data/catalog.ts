@@ -19,9 +19,16 @@ const TAXED = new Set(['Drinks', 'Salads'])
 
 const CATEGORIES: { name: string; count: number; noun: string; price: number; image: string | null; sizes?: SizeSet }[] = [
   { name: 'Bars', count: 5, noun: 'Bar', price: 375, image: img('cookies'), sizes: 'dozen' },
+  // Categories the bakery has set up but not filled yet (count 0): offered on Add Item, hidden in "+ Standard item" until used.
+  { name: 'Breads', count: 0, noun: 'Loaf', price: 900, image: img('sourdough') },
   { name: 'Breakfast', count: 19, noun: 'Muffin', price: 325, image: img('muffins') },
   { name: 'Brownies', count: 5, noun: 'Brownie', price: 350, image: img('cookies'), sizes: 'dozen' },
+  { name: 'Cake Bites', count: 0, noun: 'Cake Bite', price: 350, image: img('cupcakes') },
+  { name: 'Cake Jars', count: 0, noun: 'Cake Jar', price: 900, image: img('layer-cake') },
+  { name: 'Cake Pops', count: 0, noun: 'Cake Pop', price: 350, image: img('cupcakes') },
   { name: 'Cakes', count: 25, noun: 'Cake', price: 4200, image: img('layer-cake'), sizes: 'cake' },
+  { name: 'Cakesicles', count: 0, noun: 'Cakesicle', price: 450, image: img('cupcakes') },
+  { name: 'Catering', count: 0, noun: 'Platter', price: 6500, image: img('macarons') },
   { name: 'Cheesecakes', count: 4, noun: 'Cheesecake', price: 3800, image: img('cream-pie'), sizes: 'cake' },
   { name: 'Christmas', count: 66, noun: 'Holiday Treat', price: 1800, image: img('cinnamon-rolls') },
   { name: 'Cookies', count: 14, noun: 'Cookie', price: 275, image: img('cookies'), sizes: 'dozen' },
@@ -35,7 +42,7 @@ const CATEGORIES: { name: string; count: number; noun: string; price: number; im
   { name: 'Featured', count: 13, noun: 'Special', price: 1200, image: img('macarons') },
   { name: 'Fruit Tarts', count: 3, noun: 'Fruit Tart', price: 3200, image: img('cream-pie'), sizes: 'pie' },
   { name: 'Gluten Free', count: 6, noun: 'Gluten-Free Treat', price: 450, image: img('cookies'), sizes: 'dozen' },
-  { name: 'Gluten Free/Vegan', count: 8, noun: 'GF & Vegan Treat', price: 495, image: img('macarons') },
+  { name: 'Gluten Free/vegan', count: 8, noun: 'GF & Vegan Treat', price: 495, image: img('macarons') },
   { name: 'Graduation', count: 5, noun: 'Graduation Cake', price: 5200, image: img('birthday-cake'), sizes: 'sheet' },
   { name: 'Halloween', count: 6, noun: 'Halloween Treat', price: 450, image: img('cupcakes') },
   { name: 'Mini Desserts', count: 16, noun: 'Mini', price: 225, image: img('macarons') },

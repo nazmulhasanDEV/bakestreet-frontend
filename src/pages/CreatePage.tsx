@@ -50,7 +50,9 @@ function asOrderItem(line: InvoiceLine): OrderItem {
       ...(line.notes.specialRequest ? [{ label: line.custom ? 'Notes' : 'Special Request', value: line.notes.specialRequest }] : []),
       ...(line.custom?.tags.length ? [{ label: 'Tags', value: line.custom.tags.join(', ') }] : []),
       ...(line.notes.inscription ? [{ label: 'Inscription', value: line.notes.inscription }] : []),
-      ...(line.photos.length ? [{ label: line.photos[0]!.label, value: line.photos.map((ph) => ph.name).join(', ') }] : []),
+      ...(line.photos.length
+        ? [{ label: line.photos[0]!.label, value: line.photos.map((ph) => ph.name).join(', '), ...(line.photoSurcharge ? { priceDelta: line.photoSurcharge } : {}) }]
+        : []),
     ],
   }
 }
@@ -129,7 +131,11 @@ export function CreatePage() {
   const pickerOpen = params.get('pick') === 'standard'
   const itemId = params.get('item')
   const editLine = draft.lines.find((l) => l.id === params.get('line'))
-  const depth = (location.state as { pickerDepth?: number } | null)?.pickerDepth ?? 0
+  const SCREEN_PARAMS = ['pick', 'cat', 'q', 'item', 'line', 'custom']
+  const navState = location.state as { pickerDepth?: number; fromPage?: boolean } | null
+  const depth = navState?.pickerDepth ?? 0
+  // Did these screens open from the invoice itself? (Not when the page loaded on a picker link.)
+  const fromPage = depth > 0 ? Boolean(navState?.fromPage) : !SCREEN_PARAMS.some((k) => params.has(k))
 
   function withParams(change: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(params)
@@ -138,13 +144,16 @@ export function CreatePage() {
   }
 
   function push(change: (next: URLSearchParams) => void) {
-    setParams(withParams(change), { state: { pickerDepth: depth + 1 } })
+    setParams(withParams(change), { state: { pickerDepth: depth + 1, fromPage } })
   }
 
-  /** Back to the invoice, unwinding the item screens' history entries when we made them. */
+  /**
+   * Back to the invoice: unwind the item screens' history entries when they were opened from it;
+   * after a deep link (or a refresh) there's no invoice entry behind them, so just drop the params.
+   */
   function closeAll() {
-    if (depth > 0) navigate(-depth)
-    else setParams(withParams((n) => ['pick', 'cat', 'q', 'item', 'line', 'custom'].forEach((k) => n.delete(k))), { replace: true })
+    if (depth > 0 && fromPage) navigate(-depth)
+    else setParams(withParams((n) => SCREEN_PARAMS.forEach((k) => n.delete(k))), { replace: true })
   }
 
   function changeCategory(categoryId: string | null) {
@@ -176,9 +185,12 @@ export function CreatePage() {
     addLine({ itemId: item.id, name: item.name, imageUrl: item.imageUrl, quantity: 1, options, notes: EMPTY_NOTES, photos: [], taxable: item.taxable })
   }
 
+  /** ← on the item screen: back to the picker it was opened from (one history step), else to the invoice. */
   function closeOptions() {
-    if (depth < 2) closeAll()
-    else navigate(-1)
+    // From the page the picker is at least one step behind; after a picker deep link it's exactly one.
+    const pickerBehind = fromPage ? depth >= 2 : depth >= 1
+    if (pickerBehind) navigate(-1)
+    else closeAll()
   }
 
   function charge(payment: CreateOrderRequest['payment']) {

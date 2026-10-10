@@ -197,7 +197,7 @@ export function CustomerChatDialog({ order, open, onOpenChange }: CustomerChatDi
         <Dialog.Content
           aria-describedby={undefined}
           className={cn(
-            'support-panel-in fixed z-[60] flex flex-col overflow-hidden bg-surface shadow-2xl outline-none',
+            'support-panel-in fixed z-[60] flex flex-col overflow-clip bg-surface shadow-2xl outline-none',
             'inset-0 pt-[env(safe-area-inset-top)]',
             'md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(615px,calc(100dvh-4rem))] md:w-[min(600px,calc(100vw-2rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded md:pt-0',
           )}

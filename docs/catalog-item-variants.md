@@ -58,6 +58,8 @@ Rules the frontend relies on:
 - One choice is **required from every group**; Save / ✓ / CONTINUE stay disabled until each group is answered (and the photo, when `required`).
 - Line price = `base` choice price + every `addon` choice price.
 - **CUSTOM** opens an "Add Custom {group}" dialog: a name plus an optional surcharge ("Add Surcharge" → Amount). No surcharge = $0, for every group — even a custom Size. The custom value then replaces the CUSTOM tile. Reference: **Carrot Cake (Contains Nuts)** in Cakes.
+- A group with `required: false` (made with **Add Field** → "Field is Required" off) can be skipped; it is shown as "Select X (optional)" with a Clear link, is never preselected, and is simply missing from the order line. `multiple: true` is stored but the item screen still takes one choice.
+- **Catalog → Add Item → Fields** creates: selection fields → `addon` option groups; a Photo field → `photoField`; Inscription / Notes text fields → `noteFields` (Notes = `specialRequest`). See `NewItemField` in `src/types/catalog.ts`.
 - `needsOptions(item)` decides between "add straight away" (variant 1) and "open the screen".
 
 ## Endpoints the screens call
