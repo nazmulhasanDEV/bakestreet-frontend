@@ -15,6 +15,14 @@ export interface CreateOrderLine {
   photoIds: string[]
   /** The catalog setting or the cart line's override. */
   taxable: boolean
+  /** "+ Custom item" lines (itemId "custom"): not in the catalog, so the name and price come from the cashier. */
+  custom?: {
+    name: string
+    price: Cents
+    /** The item type's variants as answered, e.g. [{ name: "Size", value: "Jumbo" }]. No prices. */
+    variants: { name: string; value: string }[]
+    tags: string[]
+  }
 }
 
 interface Window {

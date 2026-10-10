@@ -1,8 +1,8 @@
 import { http, HttpResponse } from 'msw'
-import { CATALOG } from '@/mocks/data/catalog'
+import { CATALOG, CUSTOM_ITEM_TAGS, ITEM_TYPES } from '@/mocks/data/catalog'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import { itemVariant, type CatalogVariantsResponse, type ItemVariant } from '@/lib/itemVariants'
-import type { CatalogCategoriesResponse, CatalogItemResponse, CatalogItemsResponse } from '@/types/catalog'
+import type { CatalogCategoriesResponse, CatalogItemResponse, CatalogItemsResponse, CatalogItemTypesResponse, CustomItemTagsResponse } from '@/types/catalog'
 
 const MAX_ITEMS = 60
 const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
@@ -41,6 +41,18 @@ export const catalogHandlers = [
     const item = CATALOG.items.find((i) => i.id === params.id)
     if (!item) return errorResponse(404, 'This item is no longer in the catalog.')
     return HttpResponse.json<CatalogItemResponse>({ item })
+  }),
+
+  http.get('/api/catalog/item-types', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    return HttpResponse.json<CatalogItemTypesResponse>({ types: isEmptyDataForced() ? [] : ITEM_TYPES })
+  }),
+
+  http.get('/api/catalog/custom-item-tags', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    return HttpResponse.json<CustomItemTagsResponse>({ tags: isEmptyDataForced() ? [] : CUSTOM_ITEM_TAGS })
   }),
 
   // Development aid only (not part of the real API): which item-screen variants each category contains,

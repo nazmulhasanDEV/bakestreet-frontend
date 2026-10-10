@@ -19,6 +19,8 @@ export interface InvoiceLine {
   notes: LineNotes
   /** Uploaded photos, e.g. the edible image (with the section's label). */
   photos: LinePhoto[]
+  /** Set for "+ Custom item" lines: not in the catalog, priced by hand (itemId is CUSTOM_ITEM_ID). */
+  custom?: { price: Cents; tags: string[] }
   /** The catalog setting, or this line's override. */
   taxable: boolean
 }
@@ -49,11 +51,15 @@ export interface LinePhoto {
 
 export const EMPTY_NOTES: LineNotes = { specialRequest: '', inscription: '' }
 
-export const unitPrice = (line: Pick<InvoiceLine, 'options'>) => line.options.reduce((sum, o) => sum + o.price, 0)
+export const CUSTOM_ITEM_ID = 'custom'
+
+export const unitPrice = (line: Pick<InvoiceLine, 'options' | 'custom'>) => (line.custom?.price ?? 0) + line.options.reduce((sum, o) => sum + o.price, 0)
 
 /** Lines that are the same item with the same choices (they merge into one). */
 export const sameChoices = (a: Omit<InvoiceLine, 'id'>, b: Omit<InvoiceLine, 'id'>) =>
   a.itemId === b.itemId &&
+  // Custom items are each their own thing.
+  a.itemId !== CUSTOM_ITEM_ID &&
   a.taxable === b.taxable &&
   // A line with photos is one cake to decorate; never fold another into it.
   a.photos.length === 0 &&

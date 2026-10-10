@@ -66,6 +66,7 @@ Rules the frontend relies on:
 |---|---|---|
 | GET | `/api/catalog/categories?q=` | category tiles + search |
 | GET | `/api/catalog/items?categoryId=&q=` | items in a category / search (max 60, alphabetical, word-prefix match) |
+| GET | `/api/catalog/item-types` | Item Type list on **+ Custom item** |
 | GET | `/api/catalog/items/:id` | the item screen (404 when the item is gone) |
 | GET | `/api/photos?tag=&cursor=` | photo library, 24 per page, exact tag match |
 | GET | `/api/photos/tags` | "Filter by Tag" list |
@@ -79,6 +80,7 @@ Mock handlers: `src/mocks/handlers/catalog.ts`, `src/mocks/handlers/photos.ts`, 
 `InvoiceLine` in [`src/components/invoice/draft.ts`](../src/components/invoice/draft.ts): `itemId`, `quantity`, `taxable`,
 `options[]` (group + choice id, or `choiceId: null` with name/price for CUSTOM), `notes { specialRequest, inscription }`,
 `photos[]` (library photo ids). Custom choices are **not** catalog ids, so the order API must accept free-text name + price.
+**+ Custom item** lines use `itemId: "custom"` with `custom: { name, price }` (the item type, typed or picked, and the hand-entered price), no option groups, optional photos.
 
 ## Still unconfirmed (ask the client before building)
 
@@ -88,4 +90,4 @@ Mock handlers: `src/mocks/handlers/catalog.ts`, `src/mocks/handlers/photos.ts`, 
 - **When Settings starts collapsed:** now "items with a Notes tab", which fits every screenshot so far (one Edible Image screenshot shows it open, probably expanded by hand).
 - **Graduation Cake** screenshot is cut off after Select Filling — there may be more groups below.
 - **Charge a Deposit** is shown greyed out (as in the real app); the API rejects `paymentType: 'deposit'` until it's specified.
-- Not built yet anywhere: Send Invoice / Save Draft, Discount, Sales Tax editing, + Custom item.
+- Not built yet anywhere: Send Invoice / Save Draft, Discount, Sales Tax editing, and the size/flavor variants that the Add Custom Item helper text says appear after picking an Item Type (no screenshot yet).

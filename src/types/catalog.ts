@@ -84,3 +84,21 @@ export interface CatalogItemsResponse {
 export interface CatalogItemResponse {
   item: CatalogItem
 }
+
+/** What a custom item is ("Cake", "Cupcakes"…), picked on Add Custom Item. */
+export interface CatalogItemType {
+  id: string
+  name: string
+  /** What to ask about this kind of item ("Size", "Flavor"…). Values carry no price: the item price is typed in. */
+  variants: { name: string; values: string[] }[]
+}
+
+// GET /api/catalog/item-types
+export interface CatalogItemTypesResponse {
+  types: CatalogItemType[]
+}
+
+// GET /api/catalog/custom-item-tags → tags a custom item can carry (decorations: toppers, figures, candy…)
+export interface CustomItemTagsResponse {
+  tags: string[]
+}

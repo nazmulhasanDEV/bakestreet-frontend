@@ -19,6 +19,7 @@ const isInt = (n: unknown, min: number, max: number): n is number => Number.isIn
 /** Checks one cart line against the catalog and prices it there. Returns the order item or an error message. */
 function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
   const n = `Item ${index + 1}`
+  if (line?.itemId === 'custom') return priceCustomLine(line, n)
   const item = CATALOG.items.find((i) => i.id === line?.itemId)
   if (!item) return `${n} is no longer in the catalog. Remove it and add it again.`
   if (!isInt(line.quantity, 1, 999)) return `${item.name}: enter a quantity from 1 to 999.`
@@ -68,6 +69,43 @@ function priceLine(line: CreateOrderRequest['lines'][number], index: number): { 
   return {
     unit,
     item: { id: `item_${crypto.randomUUID()}`, name: item.name, quantity: line.quantity, unitPrice: unit, options, imageUrl: item.imageUrl },
+  }
+}
+
+/** "+ Custom item": priced by hand, any name, photos from the library. */
+function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): { item: OrderItem; unit: number } | string {
+  const name = typeof line.custom?.name === 'string' ? line.custom.name.trim() : ''
+  if (!name || name.length > 80) return `${n}: enter the item type (up to 80 characters).`
+  if (!isInt(line.custom?.price, 1, MAX_CUSTOM_PRICE)) return `${name}: enter a price from $0.01 to ${money(MAX_CUSTOM_PRICE)}.`
+  if (!isInt(line.quantity, 1, 999)) return `${name}: enter a quantity from 1 to 999.`
+  const photoIds = Array.isArray(line.photoIds) ? line.photoIds : []
+  if (photoIds.length > 10) return `${name}: up to 10 photos.`
+  const photos = photoIds.map(findLibraryPhoto)
+  if (photos.some((p) => !p)) return `${name}: a photo was removed from the library. Pick it again.`
+  const variants = Array.isArray(line.custom?.variants) ? line.custom.variants : []
+  if (variants.length > 10 || variants.some((v) => typeof v?.name !== 'string' || typeof v.value !== 'string' || !v.value.trim() || v.value.length > 80)) {
+    return `${name}: check the size, flavor and other options.`
+  }
+  const tags = Array.isArray(line.custom?.tags) ? line.custom.tags : []
+  if (tags.length > 10 || tags.some((t) => typeof t !== 'string' || !t.trim() || t.length > 30)) return `${name}: up to 10 tags of 30 characters.`
+  const note = line.notes?.specialRequest?.trim() ?? ''
+  if (note.length > 500) return `${name}: notes can be at most 500 characters.`
+  const unit = line.custom!.price
+  return {
+    unit,
+    item: {
+      id: `item_${crypto.randomUUID()}`,
+      name,
+      quantity: line.quantity,
+      unitPrice: unit,
+      options: [
+        ...variants.map((v) => ({ label: v.name, value: v.value.trim() })),
+        ...(note ? [{ label: 'Notes', value: note }] : []),
+        ...(tags.length ? [{ label: 'Tags', value: tags.join(', ') }] : []),
+        ...(photos.length ? [{ label: 'Photo', value: photos.map((p) => p!.name).join(', ') }] : []),
+      ],
+      imageUrl: photos[photos.length - 1]?.url ?? null,
+    },
   }
 }
 

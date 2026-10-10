@@ -92,7 +92,16 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
         </Dialog.Close>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-6 md:px-6">
+      {/* Loading bar while new results come in (the previous photos stay visible meanwhile). */}
+      <div className="relative h-1 shrink-0 overflow-hidden" aria-hidden>
+        {photos.isFetching && !photos.isPending ? (
+          <>
+            <span className="absolute inset-0 bg-accent/25" />
+            <span className="progress-slide absolute inset-y-0 left-0 w-2/5 bg-accent" />
+          </>
+        ) : null}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-6 md:px-6" aria-busy={photos.isFetching}>
         <TagCombobox tags={tagsQuery.data?.tags ?? []} value={tag} onChange={setTag} loading={tagsQuery.isPending} />
 
         <div className={cn(grid, 'mt-4')} aria-busy={photos.isPending}>
@@ -100,7 +109,7 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
           <button
             type="button"
             onClick={() => setUploadOpen(true)}
-            className="flex aspect-square items-center justify-center rounded bg-text-faint/50 text-sm font-medium tracking-wide text-text-muted uppercase shadow-md transition-colors duration-150 active:bg-text-faint/70 lg:hover:bg-text-faint/60"
+            className="flex aspect-square items-center justify-center rounded bg-text-faint/50 text-sm font-medium tracking-wide text-text-muted uppercase shadow-md transition-colors duration-150 active:bg-text-muted active:text-white lg:hover:bg-text-muted lg:hover:text-white"
           >
             Upload Photo
           </button>

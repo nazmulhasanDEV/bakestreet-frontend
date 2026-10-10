@@ -5,7 +5,8 @@ import { ArrowLeft, Pencil, Plus, ShoppingBag } from 'lucide-react'
 import { ItemOptions } from '@/components/invoice/ItemOptions'
 import { ItemPicker } from '@/components/invoice/ItemPicker'
 import { CustomerSection, PaymentSummary, PaymentTabs, ShippingSection } from '@/components/invoice/InvoiceForm'
-import { draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LastPick } from '@/components/invoice/draft'
+import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LastPick } from '@/components/invoice/draft'
+import { CustomItemScreen } from '@/components/invoice/CustomItemScreen'
 import { useCreateOrder } from '@/components/invoice/useCreateOrder'
 import { useCatalogCategories } from '@/components/invoice/useCatalog'
 import { QuickChargeDone } from '@/components/quick-charge/QuickChargeDone'
@@ -13,7 +14,7 @@ import { parseFee, phoneE164 } from '@/components/quick-charge/types'
 import type { CreateOrderRequest } from '@/types/itemizedOrders'
 import type { QuickChargeResponse } from '@/types/quickCharge'
 import { OrderItemLine } from '@/components/orders/OrderItemLine'
-import { iconButton, Tip } from '@/components/ui/DetailSection'
+import { iconButton } from '@/components/ui/DetailSection'
 import { cn } from '@/lib/cn'
 import { needsOptions, type CatalogItem } from '@/types/catalog'
 import type { OrderItem } from '@/types/orders'
@@ -45,7 +46,9 @@ function asOrderItem(line: InvoiceLine): OrderItem {
     imageUrl: line.imageUrl,
     options: [
       ...line.options.map((o) => ({ label: o.groupName, value: o.name, priceDelta: o.price })),
-      ...(line.notes.specialRequest ? [{ label: 'Special Request', value: line.notes.specialRequest }] : []),
+      // Custom items call it "Notes" (shown to the customer) and carry tags.
+      ...(line.notes.specialRequest ? [{ label: line.custom ? 'Notes' : 'Special Request', value: line.notes.specialRequest }] : []),
+      ...(line.custom?.tags.length ? [{ label: 'Tags', value: line.custom.tags.join(', ') }] : []),
       ...(line.notes.inscription ? [{ label: 'Inscription', value: line.notes.inscription }] : []),
       ...(line.photos.length ? [{ label: line.photos[0]!.label, value: line.photos.map((ph) => ph.name).join(', ') }] : []),
     ],
@@ -67,6 +70,9 @@ function orderRequest(source: CreateOrderRequest['source'], d: InvoiceDraft, pay
       notes: l.notes,
       photoIds: l.photos.map((p) => p.id),
       taxable: l.taxable,
+      ...(l.custom
+        ? { custom: { name: l.name, price: l.custom.price, tags: l.custom.tags, variants: l.options.map((o) => ({ name: o.groupName, value: o.name })) } }
+        : {}),
     })),
     fulfillment:
       s.type === 'pickup'
@@ -138,7 +144,7 @@ export function CreatePage() {
   /** Back to the invoice, unwinding the item screens' history entries when we made them. */
   function closeAll() {
     if (depth > 0) navigate(-depth)
-    else setParams(withParams((n) => ['pick', 'cat', 'q', 'item', 'line'].forEach((k) => n.delete(k))), { replace: true })
+    else setParams(withParams((n) => ['pick', 'cat', 'q', 'item', 'line', 'custom'].forEach((k) => n.delete(k))), { replace: true })
   }
 
   function changeCategory(categoryId: string | null) {
@@ -211,11 +217,9 @@ export function CreatePage() {
 
   const addButtons = (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <Tip label="Add a custom item: coming soon">
-        <button type="button" aria-disabled="true" className={hasItems ? addOutlined : addFilled}>
-          <Plus size={hasItems ? 16 : 18} /> Custom item
-        </button>
-      </Tip>
+      <button type="button" onClick={() => push((n) => n.set('custom', 'new'))} className={hasItems ? addOutlined : addFilled}>
+        <Plus size={hasItems ? 16 : 18} /> Custom item
+      </button>
       <button type="button" onClick={() => push((n) => n.set('pick', 'standard'))} className={hasItems ? addOutlined : addFilled}>
         <Plus size={hasItems ? 16 : 18} /> Standard item
       </button>
@@ -303,7 +307,22 @@ export function CreatePage() {
         />
       ) : null}
       {pickerOpen && itemId ? <ItemOptions key={itemId} itemId={itemId} onClose={closeOptions} onSave={addLine} /> : null}
-      {editLine ? (
+      {params.get('custom') === 'new' ? <CustomItemScreen onClose={closeAll} onSave={addLine} /> : null}
+      {editLine?.itemId === CUSTOM_ITEM_ID ? (
+        <CustomItemScreen
+          key={editLine.id}
+          line={editLine}
+          onClose={closeAll}
+          onSave={(changed) => {
+            update((d) => ({ ...d, lines: d.lines.map((l) => (l.id === editLine.id ? { ...changed, id: l.id } : l)) }))
+            closeAll()
+          }}
+          onRemove={() => {
+            update((d) => ({ ...d, lines: d.lines.filter((l) => l.id !== editLine.id) }))
+            closeAll()
+          }}
+        />
+      ) : editLine ? (
         <ItemOptions
           key={editLine.id}
           itemId={editLine.itemId}

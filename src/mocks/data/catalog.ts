@@ -1,4 +1,4 @@
-import type { CatalogCategory, CatalogItem, CatalogOptionGroup, NoteField, PhotoField } from '@/types/catalog'
+import type { CatalogCategory, CatalogItem, CatalogItemType, CatalogOptionGroup, NoteField, PhotoField } from '@/types/catalog'
 
 const img = (name: string) => `/images/products/${name}.svg`
 
@@ -298,3 +298,40 @@ function build(): { categories: CatalogCategory[]; items: CatalogItem[] } {
 }
 
 export const CATALOG = build()
+
+const ab = (values: string[]) => [...values].sort((x, y) => x.localeCompare(y))
+const SIZE = (values: string[]) => ({ name: 'Size', values: ab(values) })
+const FLAVOR = { name: 'Flavor', values: ab(['Chocolate', 'Vanilla', 'Red Velvet', 'Lemon', 'Carrot', 'Marble', 'Funfetti', 'Strawberry']) }
+const ROUND_SIZES = SIZE(['6"', '8"', '9"', '10"', '12"', '14"'])
+
+/** Item types for Add Custom Item, as the bakery sells them, with the variants each one asks for. */
+export const ITEM_TYPES: CatalogItemType[] = (
+  [
+    ['Brownies', [SIZE(['Single', 'Half Dozen', 'Dozen', 'Tray'])]],
+    ['Cake', [ROUND_SIZES, FLAVOR]],
+    ['Cake Jar', []],
+    ['Cake Pops', [SIZE(['Single', 'Half Dozen', 'Dozen'])]],
+    // As in the bakery's app: Cheesecake asks for the size only.
+    ['Cheesecake', [SIZE(['Jumbo', 'Large', 'Mini', 'Small', 'Standard'])]],
+    ['Cookies', [SIZE(['Single', 'Half Dozen', 'Dozen'])]],
+    ['Cupcakes', [SIZE(['Mini', 'Standard', 'Jumbo']), FLAVOR]],
+    ['Custom Cake', [ROUND_SIZES, FLAVOR]],
+    ['Dessert Table', [SIZE(['Small (20 guests)', 'Medium (50 guests)', 'Large (100 guests)'])]],
+    ['Macarons', [SIZE(['Half Dozen', 'Dozen', 'Box of 24'])]],
+    ['Mini Desserts', [SIZE(['Dozen', 'Two Dozen', 'Platter'])]],
+    ['Pie', [SIZE(['9"', '10"'])]],
+    ['Sheet Cake', [SIZE(['Quarter Sheet', 'Half Sheet', 'Full Sheet']), FLAVOR]],
+    ['Smash Cake', [SIZE(['4"', '6"']), FLAVOR]],
+    ['Tart', [SIZE(['Mini', '9"', '11"'])]],
+    ['Tiered Cake', [SIZE(['2 Tier', '3 Tier', '4 Tier']), FLAVOR]],
+    ['Wedding Cake', [SIZE(['2 Tier', '3 Tier', '4 Tier', '5 Tier']), FLAVOR]],
+  ] as const
+).map(([name, variants]) => ({ id: `typ_${slug(name)}`, name, variants: variants.map((v) => ({ name: v.name, values: [...v.values] })) }))
+
+/** Tags for custom items (mostly what goes on the cake), in the bakery's order. */
+export const CUSTOM_ITEM_TAGS: string[] = [
+  '3D Caricature (edible)', '3D Figure (toy)', '3D Figure (edible)', '3D Figure (non-edible)', 'Candy', 'Chocolate Shards',
+  'Cut-Outs (edible)', 'Cut-Outs (non-edible)', 'Decoration (edible)', 'Decoration (non-edible)', 'Drip', 'Edible Glitter',
+  'Edible Image', 'Fondant', 'Fresh Flowers', 'Fresh Fruit', 'Gold Leaf', 'Macarons', 'Ombre', 'Piping', 'Sprinkles',
+  'Sugar Flowers', 'Topper (acrylic)', 'Topper (cardstock)', 'Writing',
+]

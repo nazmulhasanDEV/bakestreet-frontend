@@ -24,3 +24,11 @@ export function useCatalogItems(params: { categoryId?: string; q?: string }) {
 export function useCatalogItem(id: string) {
   return useQuery({ queryKey: ['catalog', 'item', id], queryFn: () => catalogService.item(id), staleTime: 5 * 60_000 })
 }
+
+export function useItemTypes() {
+  return useQuery({ queryKey: ['catalog', 'item-types'], queryFn: catalogService.itemTypes, staleTime: 5 * 60_000 })
+}
+
+export function useCustomItemTags() {
+  return useQuery({ queryKey: ['catalog', 'custom-item-tags'], queryFn: catalogService.customItemTags, staleTime: 5 * 60_000 })
+}
