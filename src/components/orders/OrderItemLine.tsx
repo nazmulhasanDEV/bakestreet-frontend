@@ -40,7 +40,7 @@ export function OrderItemLine({ item, action }: { item: OrderItem; action?: Reac
                 {o.label.replace(/-/g, ' ')}
                 {o.priceDelta ? ` (+${formatMoney(o.priceDelta)})` : ''}
               </dt>
-              <dd className="mt-0.5 text-[15px] text-text">{o.value}</dd>
+              <dd className="mt-0.5 text-[15px] break-words whitespace-pre-line text-text">{o.value}</dd>
             </div>
           ))}
         </dl>

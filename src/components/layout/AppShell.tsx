@@ -37,7 +37,7 @@ export function AppShell() {
   }, [])
 
   return (
-    <div className="flex h-dvh bg-bg">
+    <div id="app-shell" className="flex h-dvh bg-bg">
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar
@@ -47,7 +47,7 @@ export function AppShell() {
           onToggleSupport={() => (supportOpen ? closeSupport() : setSupportOpen(true))}
           helpButtonRef={helpButtonRef}
         />
-        <main className="flex-1 overflow-y-auto px-[clamp(1rem,3vw,2.5rem)] pt-[clamp(1.5rem,4vw,2.5rem)] pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10">
+        <main className="relative flex-1 overflow-y-auto px-[clamp(1rem,3vw,2.5rem)] pt-[clamp(1.5rem,4vw,2.5rem)] pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10">
           <Outlet />
         </main>
       </div>

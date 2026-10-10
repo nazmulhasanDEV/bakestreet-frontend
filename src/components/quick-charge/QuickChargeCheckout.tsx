@@ -3,6 +3,7 @@ import * as Tooltip from '@radix-ui/react-tooltip'
 import { ArrowLeft, Banknote, CalendarDays, ChevronDown, CircleCheck, Plus, UserRound } from 'lucide-react'
 import { Tip } from '@/components/ui/DetailSection'
 import { MonthCalendar } from '@/components/ui/MonthCalendar'
+import { FullScreenLayer } from '@/components/ui/FullScreenLayer'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useStores } from '@/components/orders/useOrders'
 import { CustomerForm } from '@/components/quick-charge/CustomerForm'
@@ -263,7 +264,7 @@ export function QuickChargeCheckout({
 
   return (
     <Tooltip.Provider delayDuration={300}>
-      <div className="fixed inset-0 z-40 flex flex-col bg-bg pt-[env(safe-area-inset-top)]" role="region" aria-label="Quick Charge checkout">
+      <FullScreenLayer label="Quick Charge checkout">
         <nav className="flex h-16 shrink-0 items-stretch gap-1 overflow-x-auto bg-border-subtle pr-2 md:h-[72px]" aria-label="Checkout steps">
           <button
             type="button"
@@ -587,7 +588,7 @@ export function QuickChargeCheckout({
             </div>
           </div>
         </div>
-      </div>
+      </FullScreenLayer>
     </Tooltip.Provider>
   )
 }

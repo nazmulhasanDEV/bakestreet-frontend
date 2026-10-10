@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom'
 import { CircleCheck, Send } from 'lucide-react'
 import { formatMoney } from '@/lib/money'
+import { FullScreenLayer } from '@/components/ui/FullScreenLayer'
 import type { QuickChargeResponse } from '@/types/quickCharge'
 
 /** Shown after a successful payment or a sent invoice. */
 export function QuickChargeDone({ result, onNewSale }: { result: QuickChargeResponse; onNewSale: () => void }) {
   const invoice = result.collected === 0
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto bg-bg px-4 py-10" role="region" aria-label="Quick Charge complete">
+    <FullScreenLayer label="Quick Charge complete" className="items-center justify-center overflow-y-auto px-4 py-10">
       <div className="support-panel-in w-full max-w-md rounded bg-surface px-6 py-8 text-center shadow-sm">
         {invoice ? (
           <Send size={48} strokeWidth={1.5} className="mx-auto text-accent" aria-hidden />
@@ -39,6 +40,6 @@ export function QuickChargeDone({ result, onNewSale }: { result: QuickChargeResp
           </button>
         </div>
       </div>
-    </div>
+    </FullScreenLayer>
   )
 }
