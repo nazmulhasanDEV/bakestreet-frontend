@@ -1,5 +1,10 @@
 # React + TypeScript + Vite
 
+## Notes for backend development
+
+- [Catalog item page variants](docs/catalog-item-variants.md): the different item screens behind "+ Standard item", what the catalog API must return for each, and open questions.
+
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

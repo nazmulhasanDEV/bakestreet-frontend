@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, House, Image as ImageIcon, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { CategoryVariantBadges, VariantBadge } from '@/components/dev/VariantBadge'
 import { FullScreenLayer } from '@/components/ui/FullScreenLayer'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useCatalogCategories, useCatalogItems } from '@/components/invoice/useCatalog'
@@ -8,11 +9,12 @@ import type { CatalogCategory, CatalogItem } from '@/types/catalog'
 
 const grid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
 const tile =
-  'relative flex min-h-[74px] flex-col items-center justify-center rounded bg-border-subtle px-3 py-3 text-center shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-colors duration-150 active:bg-border lg:hover:bg-border'
+  'relative flex min-h-[74px] flex-col items-center justify-center rounded bg-border-subtle px-3 py-3 text-center has-[[data-variant-badges]]:pt-7 shadow-[0_1px_2px_rgb(0_0_0/0.12)] transition-colors duration-150 active:bg-border lg:hover:bg-border'
 
 function CategoryTile({ category, onOpen }: { category: CatalogCategory; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className={tile} aria-label={`${category.name}, ${category.itemCount} ${category.itemCount === 1 ? 'item' : 'items'}`}>
+      <CategoryVariantBadges categoryId={category.id} className="absolute top-1.5 right-8 left-1.5" />
       <span className="absolute top-1.5 right-2 text-[10px] text-text-muted tabular" aria-hidden>
         {category.itemCount}
       </span>
@@ -27,8 +29,9 @@ function ItemTile({ item, onPick }: { item: CatalogItem; onPick: () => void }) {
     <button
       type="button"
       onClick={onPick}
-      className="group flex flex-col overflow-hidden rounded bg-surface text-center shadow-[0_1px_3px_rgb(0_0_0/0.16)] transition-shadow duration-150 active:shadow-sm lg:hover:shadow-md"
+      className="group relative flex flex-col overflow-hidden rounded bg-surface text-center shadow-[0_1px_3px_rgb(0_0_0/0.16)] transition-shadow duration-150 active:shadow-sm lg:hover:shadow-md"
     >
+      <VariantBadge item={item} className="absolute top-1.5 left-1.5 z-10" />
       <span className="flex aspect-square w-full items-center justify-center bg-border-subtle">
         {item.imageUrl ? (
           <img src={item.imageUrl} alt="" loading="lazy" className="size-full object-cover transition-opacity duration-150 lg:group-hover:opacity-90" />
@@ -81,12 +84,15 @@ interface ItemPickerProps {
   categoryId: string | null
   onCategoryChange: (categoryId: string | null) => void
   onClose: () => void
-  onPick: (item: CatalogItem) => void
+  /** `query` is the search the item was found with ('' when picked from a category). */
+  onPick: (item: CatalogItem, query: string) => void
+  /** Reopen with this search already typed in. */
+  initialQuery?: string
 }
 
 /** "Pick an Item": categories → items, plus search across both. Full-screen. */
-export function ItemPicker({ categoryId, onCategoryChange, onClose, onPick }: ItemPickerProps) {
-  const [query, setQuery] = useState('')
+export function ItemPicker({ categoryId, onCategoryChange, onClose, onPick, initialQuery = '' }: ItemPickerProps) {
+  const [query, setQuery] = useState(initialQuery)
   const q = useDebounced(query.trim())
   const searching = q.length > 0
 
@@ -133,7 +139,7 @@ export function ItemPicker({ categoryId, onCategoryChange, onClose, onPick }: It
           {found.length > 0 ? (
             <div role="group" aria-label="Matching items" className={grid}>
               {found.map((i) => (
-                <ItemTile key={i.id} item={i} onPick={() => onPick(i)} />
+                <ItemTile key={i.id} item={i} onPick={() => onPick(i, q)} />
               ))}
             </div>
           ) : null}
@@ -154,7 +160,7 @@ export function ItemPicker({ categoryId, onCategoryChange, onClose, onPick }: It
     ) : (
       <div className={grid}>
         {items.data.items.map((i) => (
-          <ItemTile key={i.id} item={i} onPick={() => onPick(i)} />
+          <ItemTile key={i.id} item={i} onPick={() => onPick(i, '')} />
         ))}
       </div>
     )

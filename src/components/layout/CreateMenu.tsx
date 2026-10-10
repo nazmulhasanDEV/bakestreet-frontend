@@ -9,6 +9,9 @@ const ACTIONS = [
   { id: 'quick-charge', title: 'Quick Charge', description: 'Simply enter an amount & accept a payment.', to: '/quick-charge' },
 ] as const
 
+/** Invoice and Order always open blank from here (see useCreateDraft); a refresh keeps the work. */
+const go = (navigate: ReturnType<typeof useNavigate>, to: string) => navigate(to, { state: { newDraft: `${Date.now()}` } })
+
 function ItemText({ title, description }: { title: string; description: string }) {
   return (
     <>
@@ -34,7 +37,7 @@ export function CreateDropdown({ children }: { children: ReactElement }) {
           {ACTIONS.map((a) => (
             <DropdownMenu.Item
               key={a.id}
-              onSelect={() => navigate(a.to)}
+              onSelect={() => go(navigate, a.to)}
               className="cursor-pointer px-4 py-2 outline-none data-[highlighted]:bg-bg"
             >
               <ItemText {...a} />
@@ -67,7 +70,7 @@ export function CreateSheet({ children }: { children: ReactElement }) {
               type="button"
               onClick={() => {
                 setOpen(false)
-                navigate(a.to)
+                go(navigate, a.to)
               }}
               className="block min-h-11 w-full rounded-lg px-3 py-2.5 text-left transition-colors duration-150 active:bg-black/5"
             >

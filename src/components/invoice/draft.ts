@@ -87,6 +87,14 @@ export interface InvoiceDraft {
   ccEmail: string | null
   shipping: ShippingForm
   tab: InvoiceTab
+  /** Where the last Standard item was picked from, for "← Back to {category}". Optional for older drafts. */
+  lastPick?: LastPick
+}
+
+/** A category, or search results (categoryId null + the search text). */
+export interface LastPick {
+  categoryId: string | null
+  query: string
 }
 
 export const EMPTY_SHIPPING: ShippingForm = {
@@ -102,7 +110,7 @@ export const EMPTY_SHIPPING: ShippingForm = {
   fee: '',
 }
 
-const emptyDraft = (tab: InvoiceTab): InvoiceDraft => ({ lines: [], customer: EMPTY_CUSTOMER, ccEmail: null, shipping: EMPTY_SHIPPING, tab })
+export const emptyDraft = (tab: InvoiceTab): InvoiceDraft => ({ lines: [], customer: EMPTY_CUSTOMER, ccEmail: null, shipping: EMPTY_SHIPPING, tab })
 
 const keyFor = (mode: string) => `bakestreet.createDraft.v4.${mode}`
 
@@ -115,13 +123,37 @@ function load(mode: string, tab: InvoiceTab): InvoiceDraft {
   }
 }
 
-/** The draft for /create?type=… (invoice and order are kept apart). */
-export function useCreateDraft(mode: 'invoice' | 'order') {
+const STARTED_KEY = 'bakestreet.createDraft.started'
+
+/**
+ * Opening Invoice / Order from the Create menu starts a blank one. The menu sends a one-off token; it clears the
+ * saved draft the first time it's seen and is remembered, so refreshing the page afterwards keeps the work.
+ */
+function startsFresh(mode: string, token: string | null): boolean {
+  if (!token) return false
+  try {
+    // Remember recent tokens: Back to an earlier "new invoice" must not wipe what was added since.
+    const seen = JSON.parse(sessionStorage.getItem(STARTED_KEY) ?? '[]') as string[]
+    if (seen.includes(token)) return false
+    sessionStorage.setItem(STARTED_KEY, JSON.stringify([...seen, token].slice(-30)))
+    sessionStorage.removeItem(keyFor(mode))
+  } catch {
+    // Storage unavailable: nothing saved to clear.
+  }
+  return true
+}
+
+/** The draft for /create?type=… (invoice and order are kept apart). `newDraftToken` comes from the Create menu. */
+export function useCreateDraft(mode: 'invoice' | 'order', newDraftToken: string | null) {
   const defaultTab: InvoiceTab = mode === 'order' ? 'charge' : 'send'
-  const [state, setState] = useState(() => ({ mode, draft: load(mode, defaultTab) }))
-  // Switching between Send Invoice and Create Order swaps drafts (the page stays mounted).
-  const draft = state.mode === mode ? state.draft : load(mode, defaultTab)
-  if (state.mode !== mode) setState({ mode, draft })
+  const open = () => (startsFresh(mode, newDraftToken) ? emptyDraft(defaultTab) : load(mode, defaultTab))
+  const [state, setState] = useState(() => ({ mode, token: newDraftToken, draft: open() }))
+  // Switching between Send Invoice and Create Order, or picking from the Create menu again, while the page stays mounted.
+  let draft = state.draft
+  if (state.mode !== mode || state.token !== newDraftToken) {
+    draft = open()
+    setState({ mode, token: newDraftToken, draft })
+  }
 
   useEffect(() => {
     try {
@@ -153,10 +185,11 @@ export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Everything Send Invoice needs before it can go out. */
-export function validateInvoice(draft: InvoiceDraft, today = localDay(new Date())): Record<string, string> {
+/** `forCharge`: charging now needs no contact details (walk-ins are fine); sending an invoice does. */
+export function validateInvoice(draft: InvoiceDraft, { forCharge = false } = {}, today = localDay(new Date())): Record<string, string> {
   const errors: Record<string, string> = { ...customerErrors(draft.customer) }
   const c = draft.customer
-  if (!c.phone && !c.email.trim()) errors.contact = 'Add a phone number or email so the customer gets the invoice.'
+  if (!forCharge && !c.phone && !c.email.trim()) errors.contact = 'Add a phone number or email so the customer gets the invoice.'
   if (draft.ccEmail !== null && draft.ccEmail.trim() && !EMAIL.test(draft.ccEmail.trim())) errors.ccEmail = 'Enter a valid email address.'
   const s = draft.shipping
   if (!s.date) errors.date = 'Date is required.'

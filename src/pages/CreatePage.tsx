@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { Pencil, Plus, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, ShoppingBag } from 'lucide-react'
 import { ItemOptions } from '@/components/invoice/ItemOptions'
 import { ItemPicker } from '@/components/invoice/ItemPicker'
 import { CustomerSection, PaymentSummary, PaymentTabs, ShippingSection } from '@/components/invoice/InvoiceForm'
-import { EMPTY_NOTES, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceLine } from '@/components/invoice/draft'
+import { draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LastPick } from '@/components/invoice/draft'
+import { useCreateOrder } from '@/components/invoice/useCreateOrder'
+import { useCatalogCategories } from '@/components/invoice/useCatalog'
+import { QuickChargeDone } from '@/components/quick-charge/QuickChargeDone'
+import { parseFee, phoneE164 } from '@/components/quick-charge/types'
+import type { CreateOrderRequest } from '@/types/itemizedOrders'
+import type { QuickChargeResponse } from '@/types/quickCharge'
 import { OrderItemLine } from '@/components/orders/OrderItemLine'
 import { iconButton, Tip } from '@/components/ui/DetailSection'
 import { cn } from '@/lib/cn'
@@ -46,6 +52,60 @@ function asOrderItem(line: InvoiceLine): OrderItem {
   }
 }
 
+/** The draft as the API takes it. Call after validateInvoice() passes. */
+function orderRequest(source: CreateOrderRequest['source'], d: InvoiceDraft, payment: CreateOrderRequest['payment']): CreateOrderRequest {
+  const s = d.shipping
+  const c = d.customer
+  const window = { date: s.date, startHour: s.startHour!, endHour: s.endHour! }
+  const anyCustomer = c.phone || c.firstName.trim() || c.lastName.trim() || c.email.trim()
+  return {
+    source,
+    lines: d.lines.map((l) => ({
+      itemId: l.itemId,
+      quantity: l.quantity,
+      options: l.options.map((o) => ({ groupId: o.groupId, choiceId: o.choiceId, name: o.name, price: o.price })),
+      notes: l.notes,
+      photoIds: l.photos.map((p) => p.id),
+      taxable: l.taxable,
+    })),
+    fulfillment:
+      s.type === 'pickup'
+        ? { type: 'pickup', storeId: s.storeId, ...window }
+        : {
+            type: 'delivery',
+            address: s.address.trim(),
+            unit: s.unit.trim() || null,
+            instructions: s.instructions.trim() || null,
+            provider: s.provider,
+            fee: parseFee(s.fee) ?? 0,
+            ...window,
+          },
+    customer: anyCustomer
+      ? { phone: phoneE164(c) ?? '', firstName: c.firstName.trim(), lastName: c.lastName.trim(), email: c.email.trim() }
+      : null,
+    ccEmail: d.ccEmail?.trim() || null,
+    paymentType: 'full',
+    payment,
+  }
+}
+
+/** "← Back to Breakfast": reopens Pick an Item where the last item came from. */
+function BackToPicker({ from, onClick }: { from: LastPick; onClick: () => void }) {
+  const { data } = useCatalogCategories('')
+  const name = from.categoryId ? data?.categories.find((c) => c.id === from.categoryId)?.name : null
+  const label = from.query ? `Back to results for “${from.query}”` : from.categoryId ? `Back to ${name ?? 'category'}` : 'Back to categories'
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-ml-2 flex min-h-11 items-center gap-1.5 rounded px-2 text-sm font-medium text-accent transition-colors duration-150 active:bg-accent-tint lg:min-h-9 lg:hover:bg-accent-tint"
+    >
+      <ArrowLeft size={18} aria-hidden />
+      {label}
+    </button>
+  )
+}
+
 /** /create?type=invoice|order — same builder, different purpose. Plain /create is an invoice. */
 export function CreatePage() {
   const [params, setParams] = useSearchParams()
@@ -53,8 +113,10 @@ export function CreatePage() {
   const location = useLocation()
   const mode: CreateMode = params.get('type') === 'order' ? 'order' : 'invoice'
   const { title, subtitle } = MODES[mode]
-  const [draft, update] = useCreateDraft(mode)
+  const [draft, update] = useCreateDraft(mode, (location.state as { newDraft?: string } | null)?.newDraft ?? null)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const createOrder = useCreateOrder()
+  const [done, setDone] = useState<QuickChargeResponse | null>(null)
 
   // Item screens live in the URL so Back steps out of them one at a time:
   // ?pick=standard (&cat=…) → &item=… (options for a new line) · ?line=… (editing a line).
@@ -76,7 +138,7 @@ export function CreatePage() {
   /** Back to the invoice, unwinding the item screens' history entries when we made them. */
   function closeAll() {
     if (depth > 0) navigate(-depth)
-    else setParams(withParams((n) => ['pick', 'cat', 'item', 'line'].forEach((k) => n.delete(k))), { replace: true })
+    else setParams(withParams((n) => ['pick', 'cat', 'q', 'item', 'line'].forEach((k) => n.delete(k))), { replace: true })
   }
 
   function changeCategory(categoryId: string | null) {
@@ -96,7 +158,10 @@ export function CreatePage() {
     closeAll()
   }
 
-  function pick(item: CatalogItem) {
+  function pick(item: CatalogItem, query: string) {
+    // Remember where it came from, for "← Back to …" on the invoice.
+    const from = query ? { categoryId: null, query } : { categoryId: params.get('cat'), query: '' }
+    update((d) => ({ ...d, lastPick: from }))
     if (needsOptions(item)) return push((n) => n.set('item', item.id))
     const options = item.optionGroups.map((g) => {
       const c = g.choices[0]!
@@ -110,8 +175,24 @@ export function CreatePage() {
     else navigate(-1)
   }
 
+  function charge(payment: CreateOrderRequest['payment']) {
+    if (!validate({ forCharge: true })) return
+    createOrder.mutate(orderRequest(mode, draft, payment), {
+      onSuccess: (result) => {
+        setDone(result)
+        // Charged: this draft is finished, so a refresh can't charge it twice.
+        update(() => emptyDraft(mode === 'order' ? 'charge' : 'send'))
+      },
+      onError: () => requestAnimationFrame(() => document.querySelector<HTMLElement>('main [role="alert"]')?.scrollIntoView({ block: 'center' })),
+    })
+  }
+
   function onSend(): boolean {
-    const next = validateInvoice(draft)
+    return validate({ forCharge: false })
+  }
+
+  function validate(options: { forCharge: boolean }): boolean {
+    const next = validateInvoice(draft, options)
     setErrors(next)
     const valid = Object.keys(next).length === 0
     // Take the cashier to the first thing to fix.
@@ -149,8 +230,21 @@ export function CreatePage() {
           <p className="mt-2 text-[15px] leading-6 text-text-muted">{subtitle}</p>
         </header>
 
+        {draft.lastPick ? (
+          <BackToPicker
+            from={draft.lastPick}
+            onClick={() =>
+              push((n) => {
+                n.set('pick', 'standard')
+                if (draft.lastPick!.categoryId) n.set('cat', draft.lastPick!.categoryId)
+                if (draft.lastPick!.query) n.set('q', draft.lastPick!.query)
+              })
+            }
+          />
+        ) : null}
+
         {hasItems ? (
-          <div className="grid items-start gap-6 xl:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
             <div className="space-y-6">
               <div className="space-y-4">
                 <ul aria-label={`${mode === 'order' ? 'Order' : 'Invoice'} items`} className="rounded bg-surface py-1">
@@ -178,7 +272,12 @@ export function CreatePage() {
             <div className="space-y-6">
               <ShippingSection {...formProps} />
               <PaymentSummary draft={draft} />
-              <PaymentTabs draft={draft} update={update} onSend={onSend} />
+              <PaymentTabs
+                draft={draft}
+                update={update}
+                onSend={onSend}
+                charge={{ amount: draftTotals(draft).total, pending: createOrder.isPending, error: createOrder.error, onCharge: charge }}
+              />
             </div>
           </div>
         ) : (
@@ -194,7 +293,15 @@ export function CreatePage() {
         )}
       </div>
 
-      {pickerOpen && !itemId ? <ItemPicker categoryId={params.get('cat')} onCategoryChange={changeCategory} onClose={closeAll} onPick={pick} /> : null}
+      {pickerOpen && !itemId ? (
+        <ItemPicker
+          categoryId={params.get('cat')}
+          onCategoryChange={changeCategory}
+          onClose={closeAll}
+          onPick={pick}
+          initialQuery={params.get('q') ?? ''}
+        />
+      ) : null}
       {pickerOpen && itemId ? <ItemOptions key={itemId} itemId={itemId} onClose={closeOptions} onSave={addLine} /> : null}
       {editLine ? (
         <ItemOptions
@@ -209,6 +316,18 @@ export function CreatePage() {
           onRemove={() => {
             update((d) => ({ ...d, lines: d.lines.filter((l) => l.id !== editLine.id) }))
             closeAll()
+          }}
+        />
+      ) : null}
+      {done ? (
+        <QuickChargeDone
+          result={done}
+          label="Payment complete"
+          newLabel={mode === 'order' ? 'New order' : 'New invoice'}
+          onNewSale={() => {
+            setDone(null)
+            createOrder.reset()
+            navigate(`/create?type=${mode}`, { state: { newDraft: `${Date.now()}` } })
           }}
         />
       ) : null}

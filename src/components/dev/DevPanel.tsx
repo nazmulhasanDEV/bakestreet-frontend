@@ -8,6 +8,7 @@ const toggles: { key: keyof DevSettings; label: string; hint: string }[] = [
   { key: 'slowNetwork', label: 'Slow network', hint: '2.5–4s per request' },
   { key: 'serverError', label: 'Server error', hint: 'Every request returns 500' },
   { key: 'emptyData', label: 'Empty data', hint: 'Lists come back empty' },
+  { key: 'showVariants', label: 'Show page variants', hint: 'Badge items by item-screen type (for backend work)' },
 ]
 
 /** Development-only controls for the mock backend. Not rendered in production builds. */

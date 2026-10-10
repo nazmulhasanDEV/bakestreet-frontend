@@ -2,22 +2,29 @@ import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
 import { createPhotoLibrarySeed } from '@/mocks/data/photos'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
-import { PHOTO_MAX_SENT_BYTES, PHOTO_TYPES, PHOTOS_PAGE_SIZE, type LibraryPhoto, type PhotosResponse, type PhotoUploadRequest, type PhotoUploadResponse } from '@/types/photos'
+import { PHOTO_MAX_SENT_BYTES, PHOTO_TYPES, PHOTOS_PAGE_SIZE, type LibraryPhoto, type PhotosResponse, type PhotoTagsResponse, type PhotoUploadRequest, type PhotoUploadResponse } from '@/types/photos'
 
-function library(): LibraryPhoto[] {
+const SAMPLES = createPhotoLibrarySeed()
+
+function uploads(): LibraryPhoto[] {
   const db = getDb()
-  db.photoLibrary ??= createPhotoLibrarySeed()
-  return db.photoLibrary
+  db.photoUploads ??= []
+  return db.photoUploads
 }
 
-const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+/** Newest first: uploads, then the sample library. */
+const library = () => [...uploads(), ...SAMPLES]
 
-/** "birth" matches the tag "birthday"; "baby sh" matches "baby shower". Names count too. */
-function matches(photo: LibraryPhoto, q: string): boolean {
-  return photo.tags.some((t) => t.startsWith(q)) || ` ${words(photo.name).join(' ')}`.includes(` ${words(q).join(' ')}`)
-}
+export const findLibraryPhoto = (id: string) => library().find((p) => p.id === id)
 
 export const photoHandlers = [
+  http.get('/api/photos/tags', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    const tags = isEmptyDataForced() ? [] : [...new Set(library().flatMap((p) => p.tags))]
+    return HttpResponse.json<PhotoTagsResponse>({ tags })
+  }),
+
   http.get('/api/photos', async ({ request }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
@@ -25,7 +32,7 @@ export const photoHandlers = [
     const q = (url.searchParams.get('tag') ?? '').trim().toLowerCase()
     const offset = Number(url.searchParams.get('cursor') ?? 0)
     if (!Number.isInteger(offset) || offset < 0) return errorResponse(400, 'Invalid cursor.')
-    const all = isEmptyDataForced() ? [] : library().filter((p) => !q || matches(p, q))
+    const all = isEmptyDataForced() ? [] : library().filter((p) => !q || p.tags.includes(q))
     const page = all.slice(offset, offset + PHOTOS_PAGE_SIZE)
     const next = offset + PHOTOS_PAGE_SIZE < all.length ? String(offset + PHOTOS_PAGE_SIZE) : null
     return HttpResponse.json<PhotosResponse>({ photos: page, nextCursor: next, total: all.length })
@@ -50,7 +57,7 @@ export const photoHandlers = [
       tags: ['uploaded'],
       createdAt: new Date().toISOString(),
     }
-    const photos = library()
+    const photos = uploads()
     photos.unshift(photo)
     try {
       save()

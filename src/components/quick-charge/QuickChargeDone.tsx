@@ -5,10 +5,21 @@ import { FullScreenLayer } from '@/components/ui/FullScreenLayer'
 import type { QuickChargeResponse } from '@/types/quickCharge'
 
 /** Shown after a successful payment or a sent invoice. */
-export function QuickChargeDone({ result, onNewSale }: { result: QuickChargeResponse; onNewSale: () => void }) {
-  const invoice = result.collected === 0
+export function QuickChargeDone({
+  result,
+  onNewSale,
+  label = 'Quick Charge complete',
+  newLabel = 'New sale',
+}: {
+  result: QuickChargeResponse
+  onNewSale: () => void
+  label?: string
+  newLabel?: string
+}) {
+  // Nothing collected on something that costs money = an invoice went out (a $0 order is still a payment).
+  const invoice = result.collected === 0 && result.total > 0
   return (
-    <FullScreenLayer label="Quick Charge complete" className="items-center justify-center overflow-y-auto px-4 py-10">
+    <FullScreenLayer label={label} className="items-center justify-center overflow-y-auto px-4 py-10">
       <div className="support-panel-in w-full max-w-md rounded bg-surface px-6 py-8 text-center shadow-sm">
         {invoice ? (
           <Send size={48} strokeWidth={1.5} className="mx-auto text-accent" aria-hidden />
@@ -36,7 +47,7 @@ export function QuickChargeDone({ result, onNewSale }: { result: QuickChargeResp
             onClick={onNewSale}
             className="h-11 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover lg:hover:bg-accent-hover"
           >
-            New sale
+            {newLabel}
           </button>
         </div>
       </div>

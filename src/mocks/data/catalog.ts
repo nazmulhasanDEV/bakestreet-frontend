@@ -82,7 +82,6 @@ interface GroupSpec {
   default?: string
 }
 
-/** A few hand-written items so the catalog has the bakery's own best sellers. */
 const zero = (names: string[]): [string, number][] => names.map((n) => [n, 0])
 const FILLINGS = zero(['Chocolate Buttercream', 'Cream Cheese', 'Lemon Buttercream', 'Raspberry Buttercream', 'Strawberry Buttercream', 'Vanilla Buttercream'])
 const ICINGS = zero(['Chocolate Buttercream', 'Coconut', 'Cream Cheese', 'Lemon', 'Mocha', 'Oreo', 'Peanut Butter', 'Raspberry', 'Strawberry', 'Vanilla Buttercream'])
@@ -91,16 +90,50 @@ const CAKE_NOTES: NoteField[] = ['specialRequest', 'inscription']
 const EDIBLE_IMAGE: PhotoField = {
   label: 'Edible Image',
   hint: 'For best results, use high-resolution photos in JPEG or PNG format. We will crop the image to achieve the best possible fit, but we will not alter the design of the uploaded photos.',
-  maxPhotos: 1,
+  maxPhotos: 10,
   required: true,
 }
 
+/**
+ * Hand-written items copied from the bakery's real app. Each one is the reference for an item PAGE VARIANT —
+ * a different shape of item screen the backend must be able to describe. Full list and API notes:
+ * docs/catalog-item-variants.md. Keep both in sync when a new variant shows up.
+ */
 const SPECIALS: Record<string, { name: string; image: string; groups: GroupSpec[]; notes?: NoteField[]; photo?: PhotoField }[]> = {
   Breakfast: [
+    // PAGE VARIANT 2 — one option group, many choices + CUSTOM ("Select Size" only).
     { name: 'Croissant', image: img('croissants'), groups: [{ name: 'Size', kind: 'base', choices: CROISSANT_SIZES, custom: true }] },
+    // PAGE VARIANT 1 — no item screen: a single choice and no custom/notes/photos, so picking it adds it straight to the invoice.
     { name: 'Donuts', image: img('cinnamon-rolls'), groups: [{ name: 'Size', kind: 'base', choices: [['Single', 250]], custom: false }] },
   ],
+  Cakes: [
+    // Custom choices use the "Add Custom …" dialog (name + optional surcharge), like every group with CUSTOM.
+    // The real catalog names this group "Dietary-options-" (shown as is; "Enter Dietary options" in the tile).
+    {
+      name: 'Carrot Cake (Contains Nuts)',
+      image: img('layer-cake'),
+      notes: CAKE_NOTES,
+      groups: [
+        {
+          name: 'Size',
+          kind: 'base',
+          choices: [
+            ['6-inch Round (Single Layer) • 1-Tier • 3-5 Servings', 2250],
+            ['6-inch Round (Double Layer) • 1-Tier • 2 Layers • 4-6 Servings', 4150],
+            ['8-inch Round (Single Layer) • 1-Tier • 6-8 Servings', 3450],
+            ['8-inch Round (Double Layer) • 1-Tier • 2 Layers • 10-12 Servings', 5750],
+            ['9-inch Round (Single Layer) • 1-Tier • 8-10 Servings', 5250],
+            ['9-inch Round (Double Layer) • 1-Tier • 2 Layers • 12-15 Servings', 7850],
+          ],
+          custom: true,
+        },
+        { name: 'Dietary-options-', kind: 'addon', choices: zero(['No Nut', 'Regular']), custom: true },
+      ],
+    },
+  ],
   'Speciality Cakes': [
+    // PAGE VARIANT 4 — OPTIONS / NOTES tabs (Special Request, Inscription); groups with a preselected default
+    // (Filling, Icing → "✓ FILLING | Chocolate Buttercream"); Settings starts collapsed; bottom button CONTINUE → SAVE.
     {
       name: 'Beautiful Bouquet Cake',
       image: img('layer-cake'),
@@ -119,6 +152,8 @@ const SPECIALS: Record<string, { name: string; image: string; groups: GroupSpec[
     },
   ],
   Graduation: [
+    // PAGE VARIANT 5 — choice descriptions (small print under the size name) + a photo field ("Edible Image"):
+    // photo library with tag filter, upload from files/camera, gallery with download/remove. Group with no default (Icing).
     {
       name: 'Edible Image Graduation Cake',
       image: img('birthday-cake'),
@@ -138,8 +173,49 @@ const SPECIALS: Record<string, { name: string; image: string; groups: GroupSpec[
         { name: 'Icing', kind: 'addon', choices: ICINGS, custom: true },
       ],
     },
+    // PAGE VARIANT 6 — long choice names carrying the details (no description field), a "No Filling" choice,
+    // three groups with no defaults, Notes tab.
+    {
+      name: 'Graduation Cake',
+      image: img('birthday-cake'),
+      notes: CAKE_NOTES,
+      groups: [
+        {
+          name: 'Size',
+          kind: 'base',
+          // The size, tiers, layers and servings are all part of the name here (no small print).
+          choices: [
+            ['6-inch Round (Double Layer) • 1-Tier • 2 Layers • 4-6 Servings', 5995],
+            ['8-inch Round (Double Layer) • 1-Tier • 2 Layers • 10-12 Servings', 7425],
+            ['9-inch Round (Double Layer) • 1-Tier • 2 Layers • 12-15 Servings', 8525],
+            ['10-inch Round (Double Layer) • 1-Tier • 2 Layers • 18-20 Servings', 9625],
+            ['12-inch Round (Double Layer) • 1-Tier • 2 Layers • 25-30 Servings', 11825],
+            ['14-inch Round (Double Layer) • 1-Tier • 2 Layers • 45-50 Servings', 14355],
+            ['16-inch Round (Double Layer) • 1-Tier • 2 Layers • 60-65 Servings', 17875],
+          ],
+          custom: true,
+        },
+        {
+          name: 'Flavor',
+          kind: 'addon',
+          choices: zero(['Carrot', 'Chocolate', 'Coconut', 'Devils Food', 'Funfetti', 'Lemon', 'Oreo', 'Red Velvet', 'Strawberry', 'Vanilla', 'Vanilla w/ Blueberry', 'Vanilla w/ Choc Chips']),
+          custom: true,
+        },
+        {
+          name: 'Filling',
+          kind: 'addon',
+          choices: zero([
+            'Chocolate', 'Coconut', 'Cream Cheese', 'Lemon Buttercream', 'Mocha', 'No Filling', 'Oreo', 'Peanut Butter Buttercream',
+            'Raspberry Buttercream', 'Strawberry Buttercream', 'Vanilla Buttercream', 'Vegan Chocolate', 'Vegan Vanilla',
+          ]),
+          custom: true,
+        },
+      ],
+    },
   ],
   Savory: [
+    // PAGE VARIANT 3 — base group (Size sets the price) + add-on group (Flavor adds to it; only upcharges show a price,
+    // e.g. Lorraine +$2.25); each group has its own CUSTOM.
     {
       name: 'Quiche',
       image: img('cream-pie'),

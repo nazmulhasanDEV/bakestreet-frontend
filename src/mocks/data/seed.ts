@@ -4,7 +4,6 @@ import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
 import type { LibraryPhoto } from '@/types/photos'
-import { createPhotoLibrarySeed } from '@/mocks/data/photos'
 import type { MessagingSettings, Order, OrderEvent, OrderMessage, PaymentSettings, PrintingSettings } from '@/types/orders'
 import type { SupportConversationStatus, SupportMessage, SupportPreferences } from '@/types/support'
 
@@ -53,8 +52,8 @@ export interface MockDb {
      */
     acknowledgedOrderIds: string[]
   }
-  /** Photo library, newest first. Optional: databases saved before it existed get it on first use. */
-  photoLibrary?: LibraryPhoto[]
+  /** Photos added to the library, newest first (the sample library itself ships in code). Optional for older saved databases. */
+  photoUploads?: LibraryPhoto[]
 }
 
 export const DB_VERSION = 14
@@ -103,6 +102,6 @@ export function createSeed(now = new Date()): MockDb {
       items: createNotificationsSeed(now),
       acknowledgedOrderIds: [],
     },
-    photoLibrary: createPhotoLibrarySeed(now.getTime()),
+    photoUploads: [],
   }
 }

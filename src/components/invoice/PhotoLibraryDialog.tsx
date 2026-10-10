@@ -1,25 +1,16 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ListFilter, Loader2, X } from 'lucide-react'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { TagCombobox } from '@/components/invoice/TagCombobox'
+import { UploadPhotosDialog } from '@/components/invoice/UploadPhotosDialog'
 import { cn } from '@/lib/cn'
-import { shrinkImage } from '@/lib/image'
-import { ApiError } from '@/services/http'
 import { photoService } from '@/services/photoService'
-import { PHOTO_MAX_BYTES, PHOTO_TYPES, type LibraryPhoto } from '@/types/photos'
+import type { LibraryPhoto } from '@/types/photos'
 
 const grid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
-
-function useDebounced(value: string, ms = 300) {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const id = window.setTimeout(() => setDebounced(value), ms)
-    return () => window.clearTimeout(id)
-  }, [value, ms])
-  return debounced
-}
 
 interface PhotoLibraryDialogProps {
   open: boolean
@@ -36,6 +27,10 @@ export function PhotoLibraryDialog({ open, onOpenChange, max, onAttach }: PhotoL
       <Dialog.Portal>
         <Dialog.Content
           aria-describedby={undefined}
+          // Escape closes an open tag list first, not the whole screen.
+          onEscapeKeyDown={(e) => {
+            if (document.activeElement?.getAttribute('aria-expanded') === 'true') e.preventDefault()
+          }}
           className="fixed inset-0 z-[60] flex flex-col bg-surface pt-[env(safe-area-inset-top)] outline-none"
         >
           {/* Mounted only while open, so each visit starts with a fresh filter and selection. */}
@@ -48,12 +43,10 @@ export function PhotoLibraryDialog({ open, onOpenChange, max, onAttach }: PhotoL
 
 function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'onAttach'>) {
   const queryClient = useQueryClient()
-  const [filter, setFilter] = useState('')
-  const tag = useDebounced(filter.trim())
+  const [tag, setTag] = useState('')
+  const tagsQuery = useQuery({ queryKey: ['photos', 'tags'], queryFn: photoService.tags, staleTime: 60_000 })
   const [selected, setSelected] = useState<LibraryPhoto[]>([])
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const inputId = useId()
+  const [uploadOpen, setUploadOpen] = useState(false)
 
   const photos = useInfiniteQuery({
     queryKey: ['photos', tag],
@@ -63,26 +56,16 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
     placeholderData: (prev) => prev,
   })
 
-  const upload = useMutation({
-    mutationFn: async (file: File) => {
-      const { dataUrl, type } = await shrinkImage(file)
-      return photoService.upload({ name: file.name, type, dataUrl })
-    },
-    onSuccess: ({ photo }) => {
-      void queryClient.invalidateQueries({ queryKey: ['photos'] })
-      // Show it (it's the newest) and pick it.
-      setFilter('')
-      toggle(photo)
-    },
-    onError: (e) => setUploadError(e instanceof ApiError ? e.message : "Couldn't read that photo. Try another one."),
-  })
-
-  function pickFile(file: File | undefined) {
-    if (!file) return
-    setUploadError(null)
-    if (!(PHOTO_TYPES as readonly string[]).includes(file.type)) return setUploadError('Use a JPEG or PNG photo.')
-    if (file.size > PHOTO_MAX_BYTES) return setUploadError('That photo is too large. Use one under 10 MB.')
-    upload.mutate(file)
+  function uploaded(added: LibraryPhoto[], allOk: boolean) {
+    void queryClient.invalidateQueries({ queryKey: ['photos'] })
+    // Show them (they're the newest) and pick them.
+    setTag('')
+    setSelected((current) => {
+      if (max === 1) return [added[added.length - 1]!]
+      const fresh = added.filter((p) => !current.some((c) => c.id === p.id))
+      return [...current, ...fresh].slice(0, max)
+    })
+    if (allOk) setUploadOpen(false)
   }
 
   function toggle(photo: LibraryPhoto) {
@@ -110,70 +93,17 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-6 md:px-6">
-        <div className="relative">
-          <ListFilter size={20} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted" aria-hidden />
-          <label htmlFor={`${inputId}-filter`} className="sr-only">
-            Filter by Tag
-          </label>
-          <input
-            id={`${inputId}-filter`}
-            type="search"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter by Tag"
-            autoComplete="off"
-            className="block h-14 w-full rounded border border-border bg-surface pr-11 pl-11 text-base text-text outline-none transition-colors duration-150 placeholder:text-text-muted focus:border-accent md:text-[15px] lg:hover:border-text-faint [&::-webkit-search-cancel-button]:hidden"
-          />
-          {filter ? (
-            <button
-              type="button"
-              onClick={() => setFilter('')}
-              aria-label="Clear filter"
-              className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-text-muted transition-colors duration-150 active:bg-black/10 lg:hover:bg-black/5"
-            >
-              <X size={18} />
-            </button>
-          ) : null}
-        </div>
-
-        {uploadError ? (
-          <p role="alert" className="mt-4 rounded bg-danger-tint px-4 py-2 text-sm text-danger">
-            {uploadError}
-          </p>
-        ) : null}
+        <TagCombobox tags={tagsQuery.data?.tags ?? []} value={tag} onChange={setTag} loading={tagsQuery.isPending} />
 
         <div className={cn(grid, 'mt-4')} aria-busy={photos.isPending}>
           {/* Upload is always the first tile. */}
-          <input
-            ref={inputRef}
-            id={`${inputId}-file`}
-            type="file"
-            accept={PHOTO_TYPES.join(',')}
-            className="sr-only"
-            disabled={upload.isPending}
-            onChange={(e) => {
-              pickFile(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-          <label
-            htmlFor={`${inputId}-file`}
-            aria-disabled={upload.isPending}
-            className={cn(
-              'flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded bg-text-faint/50 text-sm font-medium tracking-wide text-text-muted uppercase shadow-md transition-colors duration-150 active:bg-text-faint/70 lg:hover:bg-text-faint/60',
-              '[input:focus-visible+&]:outline-2 [input:focus-visible+&]:outline-offset-2 [input:focus-visible+&]:outline-accent',
-              upload.isPending && 'cursor-progress',
-            )}
+          <button
+            type="button"
+            onClick={() => setUploadOpen(true)}
+            className="flex aspect-square items-center justify-center rounded bg-text-faint/50 text-sm font-medium tracking-wide text-text-muted uppercase shadow-md transition-colors duration-150 active:bg-text-faint/70 lg:hover:bg-text-faint/60"
           >
-            {upload.isPending ? (
-              <>
-                <Loader2 size={22} className="animate-spin" aria-hidden />
-                <span role="status">Uploading…</span>
-              </>
-            ) : (
-              'Upload Photo'
-            )}
-          </label>
+            Upload Photo
+          </button>
 
           {photos.isPending
             ? Array.from({ length: 11 }, (_, i) => <Skeleton key={i} className="aspect-square rounded" />)
@@ -187,15 +117,19 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
                     aria-pressed={isSelected}
                     disabled={full && !isSelected}
                     className={cn(
-                      'group relative aspect-square overflow-hidden rounded bg-border-subtle outline-offset-2 transition-opacity duration-150 disabled:cursor-not-allowed disabled:opacity-50',
-                      !isSelected && 'lg:hover:opacity-90',
+                      'group relative aspect-square overflow-hidden rounded bg-border-subtle outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
                     )}
                   >
-                    <img src={photo.url} alt={photo.name} loading="lazy" className="size-full object-cover" />
-                    {isSelected ? <span className="pointer-events-none absolute inset-0 rounded border-4 border-accent" aria-hidden /> : null}
+                    {/* Selected: the photo steps back inside a gray frame. */}
+                    <img
+                      src={photo.url}
+                      alt={photo.name}
+                      loading="lazy"
+                      className={cn('size-full object-cover transition-transform duration-200', isSelected ? 'scale-[0.93]' : 'lg:group-hover:opacity-90')}
+                    />
                     {isSelected ? (
-                      <span className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-accent text-white shadow" aria-hidden>
-                        <Check size={16} strokeWidth={3} />
+                      <span className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-accent text-white shadow-sm" aria-hidden>
+                        <Check size={14} strokeWidth={3} />
                       </span>
                     ) : null}
                   </button>
@@ -234,9 +168,11 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
           onClick={() => onAttach(selected)}
           className="flex h-11 w-full items-center justify-center rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover disabled:bg-border disabled:text-text-muted disabled:shadow-none lg:hover:enabled:bg-accent-hover"
         >
-          Attach{selected.length > 1 ? ` ${selected.length} photos` : ''}
+          Attach
         </button>
       </div>
+
+      <UploadPhotosDialog open={uploadOpen} onOpenChange={setUploadOpen} onUploaded={uploaded} />
     </>
   )
 }

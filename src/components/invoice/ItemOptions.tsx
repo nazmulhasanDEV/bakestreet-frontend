@@ -1,7 +1,9 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ArrowLeft, Check, ChevronDown, CircleCheck, Image as ImageIcon, Plus, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { VariantBadge } from '@/components/dev/VariantBadge'
 import { FullScreenLayer } from '@/components/ui/FullScreenLayer'
+import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { parseFee } from '@/components/quick-charge/types'
@@ -9,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { useCatalogItem } from '@/components/invoice/useCatalog'
 import { ApiError } from '@/services/http'
+import { PhotoGallery } from '@/components/invoice/PhotoGallery'
 import { PhotoLibraryDialog } from '@/components/invoice/PhotoLibraryDialog'
 import type { CatalogItem, CatalogOptionGroup, PhotoField } from '@/types/catalog'
 import { EMPTY_NOTES, type InvoiceLine, type LineNotes, type LineOption, type LinePhoto } from '@/components/invoice/draft'
@@ -104,7 +107,7 @@ export function ItemOptions({ itemId, line, onClose, onSave, onRemove }: ItemOpt
   )
 }
 
-function Header({ title, onClose, children }: { title?: string; onClose: () => void; children?: ReactNode }) {
+function Header({ title, badge, onClose, children }: { title?: string; badge?: ReactNode; onClose: () => void; children?: ReactNode }) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border-subtle px-3 md:h-[5.25rem] md:px-5">
       <button
@@ -115,7 +118,10 @@ function Header({ title, onClose, children }: { title?: string; onClose: () => v
       >
         <ArrowLeft size={22} />
       </button>
-      <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-text">{title ?? <Skeleton className="h-5 w-32 rounded" />}</h1>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <h1 className="min-w-0 truncate text-base font-semibold text-text">{title ?? <Skeleton className="h-5 w-32 rounded" />}</h1>
+        {badge}
+      </div>
       {children}
     </header>
   )
@@ -131,31 +137,31 @@ interface Selection {
 
 /** Turns one group's selection into a line option, or the reasons it can't be one yet. */
 function resolve(group: CatalogOptionGroup, sel: Selection): { option: LineOption | null; errors: { name: string | null; price: string | null } } {
-  const noun = group.name.toLowerCase()
   if (sel.choiceId !== CUSTOM) {
     const c = group.choices.find((ch) => ch.id === sel.choiceId)
     return { option: c ? { groupId: group.id, groupName: group.name, choiceId: c.id, name: c.name, price: c.price } : null, errors: { name: null, price: null } }
   }
-  const name = sel.customName.trim()
-  // An add-on's price may be left empty (no upcharge); a base price can't.
-  const price = group.kind === 'addon' && !sel.customPrice.trim() ? 0 : parseFee(sel.customPrice)
-  const errors = {
-    name: !name ? `Enter the ${noun}.` : name.length > 40 ? `Keep the ${noun} under 40 characters.` : null,
-    price:
-      price === null
-        ? 'Enter a price, e.g. 12.50.'
-        : group.kind === 'base' && price === 0
-          ? 'Enter a price above $0.'
-          : price > MAX_CUSTOM_PRICE
-            ? `Enter a price up to ${formatMoney(MAX_CUSTOM_PRICE)}.`
-            : null,
-  }
-  return { option: errors.name || errors.price ? null : { groupId: group.id, groupName: group.name, choiceId: null, name, price: price! }, errors }
+  const errors = customErrors(sel.customName, sel.customPrice)
+  const price = sel.customPrice.trim() ? parseFee(sel.customPrice)! : 0
+  return { option: errors.name || errors.price ? null : { groupId: group.id, groupName: group.name, choiceId: null, name: sel.customName.trim(), price }, errors }
 }
+
+/** A custom choice: a name, and an optional surcharge (blank = no extra charge). */
+function customErrors(name: string, price: string): { name: string | null; price: string | null } {
+  const n = name.trim()
+  const cents = price.trim() ? parseFee(price) : 0
+  return {
+    name: !n ? 'Enter a name.' : n.length > 40 ? 'Keep the name under 40 characters.' : null,
+    price: cents === null ? 'Enter an amount, e.g. 12.50.' : cents > MAX_CUSTOM_PRICE ? `Enter an amount up to ${formatMoney(MAX_CUSTOM_PRICE)}.` : null,
+  }
+}
+
+/** "Dietary-options-" → "Dietary options", for "Enter …" and "Add Custom …". */
+const plainName = (name: string) => name.replace(/-/g, ' ').replace(/\s+/g, ' ').trim()
 
 function initialSelection(group: CatalogOptionGroup, line?: InvoiceLine): Selection {
   const saved = line?.options.find((o) => o.groupId === group.id)
-  if (saved && saved.choiceId === null) return { choiceId: CUSTOM, customName: saved.name, customPrice: (saved.price / 100).toFixed(2) }
+  if (saved && saved.choiceId === null) return { choiceId: CUSTOM, customName: saved.name, customPrice: saved.price ? (saved.price / 100).toFixed(2) : '' }
   if (saved && group.choices.some((c) => c.id === saved.choiceId)) return { choiceId: saved.choiceId, customName: '', customPrice: '' }
   // The catalog's usual choice, or the only one there is.
   const only = group.choices.length === 1 && !group.allowCustom ? group.choices[0]!.id : null
@@ -177,14 +183,25 @@ function DoneHeading({ label, value }: { label: string; value: string }) {
 const photoTile = 'relative flex size-32 shrink-0 flex-col items-center justify-center overflow-hidden rounded'
 
 /** "Add Photo" opens the photo library; attached photos show here with a remove button. */
-function PhotoPanel({ field, photos, onChange, touched }: { field: PhotoField; photos: LinePhoto[]; onChange: (photos: LinePhoto[]) => void; touched: boolean }) {
-  const [libraryOpen, setLibraryOpen] = useState(false)
+function PhotoPanel({
+  field,
+  photos,
+  onChange,
+  onAdd,
+  touched,
+}: {
+  field: PhotoField
+  photos: LinePhoto[]
+  onChange: (photos: LinePhoto[]) => void
+  onAdd: () => void
+  touched: boolean
+}) {
   const hintId = useId()
   const missing = touched && field.required && photos.length === 0
-  const value = photos.length === 1 ? photos[0]!.name : `${photos.length} photos`
+  const value = `${photos.length} ${photos.length === 1 ? 'Photo' : 'Photos'}`
 
   return (
-    <Panel title={photos.length > 0 ? <DoneHeading label={field.label} value={value} /> : field.label}>
+    <Panel title={photos.length > 0 ? <DoneHeading label="Photo" value={value} /> : field.label}>
       <div className="flex flex-wrap gap-4">
         {photos.map((ph) => (
           <div key={ph.id} className={cn(photoTile, 'bg-border-subtle')}>
@@ -193,10 +210,10 @@ function PhotoPanel({ field, photos, onChange, touched }: { field: PhotoField; p
               type="button"
               onClick={() => onChange(photos.filter((x) => x.id !== ph.id))}
               aria-label={`Remove ${ph.name}`}
-              className="absolute top-1 right-1 flex size-11 items-center justify-center rounded-full text-white lg:size-8"
+              className="group/remove absolute top-0 right-0 flex size-11 items-center justify-center rounded-full lg:size-8"
             >
-              <span className="flex size-7 items-center justify-center rounded-full bg-black/60 transition-colors duration-150 active:bg-black/80 lg:hover:bg-black/75">
-                <X size={16} />
+              <span className="flex size-5 items-center justify-center rounded-full bg-text-muted text-white ring-2 ring-surface transition-colors duration-150 group-active/remove:bg-text lg:group-hover/remove:bg-text">
+                <X size={12} strokeWidth={3} />
               </span>
             </button>
           </div>
@@ -204,7 +221,7 @@ function PhotoPanel({ field, photos, onChange, touched }: { field: PhotoField; p
         {photos.length < field.maxPhotos ? (
           <button
             type="button"
-            onClick={() => setLibraryOpen(true)}
+            onClick={onAdd}
             aria-describedby={hintId}
             className={cn(
               photoTile,
@@ -225,37 +242,132 @@ function PhotoPanel({ field, photos, onChange, touched }: { field: PhotoField; p
           Add a photo for the {field.label.toLowerCase()}.
         </p>
       ) : null}
-      <PhotoLibraryDialog
-        open={libraryOpen}
-        onOpenChange={setLibraryOpen}
-        max={field.maxPhotos - photos.length}
-        onAttach={(picked) => {
-          onChange([...photos, ...picked.map((p) => ({ id: p.id, name: p.name, url: p.url, label: field.label }))].slice(0, field.maxPhotos))
-          setLibraryOpen(false)
-        }}
-      />
     </Panel>
+  )
+}
+
+/** "Add Custom Size": a name plus an optional surcharge. Also edits a custom choice already added. */
+function CustomOptionDialog({
+  group,
+  open,
+  onOpenChange,
+  initial,
+  onAdd,
+}: {
+  group: CatalogOptionGroup
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initial: { name: string; price: string }
+  onAdd: (name: string, price: string) => void
+}) {
+  const id = useId()
+  const [name, setName] = useState(initial.name)
+  const [surcharge, setSurcharge] = useState(Boolean(initial.price))
+  const [amount, setAmount] = useState(initial.price)
+  const [touched, setTouched] = useState(false)
+  const errors = customErrors(name, surcharge ? amount : '')
+  const amountMissing = surcharge && !amount.trim()
+  const ready = !errors.name && !errors.price && !amountMissing
+  const nameError = touched || name ? errors.name : null
+  const priceError = surcharge && (touched || amount) ? (amountMissing ? 'Enter the surcharge amount.' : errors.price) : null
+
+  function add() {
+    setTouched(true)
+    if (!ready) return
+    onAdd(name.trim(), surcharge ? amount.trim() : '')
+  }
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Add Custom ${plainName(group.name)}`}
+      footer={
+        <button
+          type="button"
+          onClick={add}
+          disabled={!ready}
+          className="flex h-11 w-full items-center justify-center rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover disabled:bg-border disabled:text-text-muted disabled:shadow-none lg:h-10 lg:hover:enabled:bg-accent-hover"
+        >
+          {initial.name ? 'Update option' : 'Add option'}
+        </button>
+      }
+    >
+      <form
+        className="space-y-6 px-6 py-6"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <p className="text-[15px] leading-6 text-text-muted">
+          Custom option allows you to enter a value that&apos;s not included in your standard list of options. If you plan to use a custom item type often,
+          use Online Chat to request it to be added to your catalog.
+        </p>
+        <Field id={`${id}-name`} label="Name" required error={nameError}>
+          <input
+            id={`${id}-name`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={60}
+            autoFocus
+            autoComplete="off"
+            aria-invalid={Boolean(nameError)}
+            aria-describedby={nameError ? `${id}-name-error` : undefined}
+            className={fieldClass}
+          />
+        </Field>
+        <div className="grid min-h-14 items-center gap-4 sm:grid-cols-2">
+          <Switch checked={surcharge} onChange={setSurcharge} label="Add Surcharge" />
+          {surcharge ? (
+            <Field id={`${id}-amount`} label="Amount" error={priceError}>
+              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-text-muted" aria-hidden>
+                $
+              </span>
+              <input
+                id={`${id}-amount`}
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                autoFocus
+                aria-invalid={Boolean(priceError)}
+                aria-describedby={priceError ? `${id}-amount-error` : undefined}
+                className={cn(fieldClass, 'pl-7')}
+              />
+            </Field>
+          ) : null}
+        </div>
+        {/* Enter in either field adds the option. */}
+        <button type="submit" hidden tabIndex={-1} aria-hidden />
+      </form>
+    </ResponsiveDialog>
+  )
+}
+
+/** The on/off switch used for "Add Surcharge" and "Apply sales tax to this item". */
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
+  return (
+    <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 text-[15px] text-text">
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span
+        className="relative h-3.5 w-9 shrink-0 rounded-full bg-text-faint transition-colors duration-150 peer-checked:bg-accent-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent after:absolute after:top-1/2 after:left-0 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-surface after:shadow-[0_1px_3px_rgb(0_0_0/0.35)] after:transition-transform after:duration-150 peer-checked:after:translate-x-4 peer-checked:after:bg-accent"
+        aria-hidden
+      />
+      {label}
+    </label>
   )
 }
 
 function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGroup; sel: Selection; onChange: (sel: Selection) => void; touched: boolean }) {
   const id = useId()
-  const custom = sel.choiceId === CUSTOM
-  const { option, errors } = resolve(group, sel)
-  const nameError = touched || sel.customName ? errors.name : null
-  const priceError = touched || sel.customPrice ? errors.price : null
-  const fieldId = (k: string) => `${id}-${k}`
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const { option } = resolve(group, sel)
+  // Once a custom value is added it takes the CUSTOM tile's place, and stays even when another choice is picked.
+  const added = sel.customName.trim()
+  const addedPrice = sel.customPrice.trim() ? (parseFee(sel.customPrice) ?? 0) : 0
 
   return (
-    <Panel
-      title={
-        option ? (
-          <DoneHeading label={group.name} value={option.name} />
-        ) : (
-          `Select ${group.name}`
-        )
-      }
-    >
+    <Panel title={option ? <DoneHeading label={group.name} value={option.name} /> : `Select ${group.name}`}>
       <fieldset>
         <legend className="sr-only">{group.name}</legend>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-6">
@@ -268,53 +380,58 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
               {group.kind === 'base' || c.price > 0 ? <span className="text-sm text-text-muted tabular">{formatMoney(c.price)}</span> : null}
             </label>
           ))}
-          {group.allowCustom ? (
-            <label className={choiceTile}>
-              <input type="radio" name={id} value={CUSTOM} checked={custom} onChange={() => onChange({ ...sel, choiceId: CUSTOM })} className="sr-only" />
-              <span className="text-[15px] leading-6 text-text uppercase">Custom</span>
-              <span className="text-xs text-text">Enter {group.name}</span>
+          {group.allowCustom && added ? (
+            // Tapping it again once it's picked opens it for editing.
+            <label className={choiceTile} onClick={() => sel.choiceId === CUSTOM && setDialogOpen(true)}>
+              <input
+                type="radio"
+                name={id}
+                value={CUSTOM}
+                checked={sel.choiceId === CUSTOM}
+                onChange={() => onChange({ ...sel, choiceId: CUSTOM })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    setDialogOpen(true)
+                  }
+                }}
+                aria-describedby={`${id}-custom-hint`}
+                className="sr-only"
+              />
+              <span className="text-[15px] leading-6 text-text uppercase">{added}</span>
+              {addedPrice ? <span className="text-sm text-text-muted tabular">+{formatMoney(addedPrice)}</span> : null}
+              <span id={`${id}-custom-hint`} className="sr-only">
+                Custom. Press Enter to edit.
+              </span>
             </label>
+          ) : group.allowCustom ? (
+            <button type="button" onClick={() => setDialogOpen(true)} className={choiceTile}>
+              <span className="text-[15px] leading-6 text-text uppercase">Custom</span>
+              <span className="text-xs text-text">Enter {plainName(group.name)}</span>
+            </button>
           ) : null}
         </div>
       </fieldset>
 
-      {custom ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Field id={fieldId('name')} label={group.name} required error={nameError}>
-            <input
-              id={fieldId('name')}
-              value={sel.customName}
-              onChange={(e) => onChange({ ...sel, customName: e.target.value })}
-              maxLength={60}
-              placeholder={group.kind === 'base' ? 'e.g. 2 dozen, assorted' : 'e.g. Ham & Swiss'}
-              autoFocus
-              aria-invalid={Boolean(nameError)}
-              aria-describedby={nameError ? `${fieldId('name')}-error` : undefined}
-              className={fieldClass}
-            />
-          </Field>
-          <Field id={fieldId('price')} label={group.kind === 'base' ? 'Price' : 'Extra charge'} required={group.kind === 'base'} error={priceError}>
-            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-text-muted" aria-hidden>
-              $
-            </span>
-            <input
-              id={fieldId('price')}
-              inputMode="decimal"
-              value={sel.customPrice}
-              onChange={(e) => onChange({ ...sel, customPrice: e.target.value })}
-              placeholder="0.00"
-              aria-invalid={Boolean(priceError)}
-              aria-describedby={priceError ? `${fieldId('price')}-error` : undefined}
-              className={cn(fieldClass, 'pl-7')}
-            />
-          </Field>
-        </div>
-      ) : null}
-
       {touched && !sel.choiceId ? (
         <p role="alert" className="mt-4 text-sm text-danger">
-          Select a {group.name.toLowerCase()}.
+          Select a {plainName(group.name).toLowerCase()}.
         </p>
+      ) : null}
+
+      {group.allowCustom ? (
+        <CustomOptionDialog
+          // Fresh fields each time it opens.
+          key={dialogOpen ? 'open' : 'closed'}
+          group={group}
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          initial={{ name: sel.customName, price: sel.customPrice }}
+          onAdd={(name, price) => {
+            onChange({ choiceId: CUSTOM, customName: name, customPrice: price })
+            setDialogOpen(false)
+          }}
+        />
       ) : null}
     </Panel>
   )
@@ -330,6 +447,10 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
   const [touched, setTouched] = useState(false)
   const [notes, setNotes] = useState<LineNotes>(line?.notes ?? EMPTY_NOTES)
   const [photos, setPhotos] = useState<LinePhoto[]>(line?.photos ?? [])
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [galleryOpen, setGalleryOpen] = useState(false)
+  const field = item.photoField
+  const canAddPhotos = field !== null && photos.length < field.maxPhotos
   const hasNotes = item.noteFields.length > 0
   const [tab, setTab] = useState<'options' | 'notes'>('options')
   const qtyId = useId()
@@ -389,7 +510,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
 
   return (
     <>
-      <Header title={item.name} onClose={onClose}>
+      <Header title={item.name} badge={<VariantBadge item={item} />} onClose={onClose}>
         <div className="hidden items-center gap-4 md:flex">
           <span className="text-xl font-bold text-text tabular" aria-label={`Total ${formatMoney(total)}`}>
             {formatMoney(total)}
@@ -409,15 +530,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="grid items-start gap-4 p-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-8 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,2.6fr)] lg:gap-[clamp(1rem,8vw,10rem)]">
-          <div className="overflow-hidden rounded bg-surface p-1 shadow-sm lg:sticky lg:top-0 lg:max-w-[28rem]">
-            {item.imageUrl ? (
-              <img src={item.imageUrl} alt={item.name} className="aspect-[4/3] w-full object-cover lg:aspect-square" />
-            ) : (
-              <span className="flex aspect-[4/3] w-full items-center justify-center bg-border-subtle lg:aspect-square">
-                <ImageIcon className="size-1/3 text-text-faint" strokeWidth={1.25} aria-hidden />
-              </span>
-            )}
-          </div>
+          <Preview item={item} photos={photos} onOpen={() => setGalleryOpen(true)} />
 
           <div className="space-y-4">
             {hasNotes ? (
@@ -441,20 +554,15 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
                 ))}
 
                 {item.photoField ? (
-                  <PhotoPanel field={item.photoField} photos={photos} onChange={setPhotos} touched={touched} />
+                  <PhotoPanel field={item.photoField} photos={photos} onChange={setPhotos} onAdd={() => setLibraryOpen(true)} touched={touched} />
                 ) : null}
 
-                {/* Collapsed on long option lists so Continue stays near. */}
-                <Panel title="Settings" defaultOpen={item.optionGroups.length < 4} icon={<Settings size={20} strokeWidth={1.5} className="text-text-muted" aria-hidden />}>
+                {/* Collapsed on items with a Notes tab (as in the bakery's app), so Continue stays near. */}
+                <Panel title="Settings" defaultOpen={item.noteFields.length === 0} icon={<Settings size={20} strokeWidth={1.5} className="text-text-muted" aria-hidden />}>
                   <p className="text-sm text-text-muted">Override product catalog tax setting for this cart line only.</p>
-                  <label className="mt-4 flex min-h-11 w-fit cursor-pointer items-center gap-3 text-[15px] text-text">
-                    <input type="checkbox" role="switch" checked={taxable} onChange={(e) => setTaxable(e.target.checked)} className="peer sr-only" />
-                    <span
-                      className="relative h-3.5 w-9 rounded-full bg-text-faint transition-colors duration-150 peer-checked:bg-accent-muted peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent after:absolute after:top-1/2 after:left-0 after:size-5 after:-translate-y-1/2 after:rounded-full after:bg-surface after:shadow-[0_1px_3px_rgb(0_0_0/0.35)] after:transition-transform after:duration-150 peer-checked:after:translate-x-4 peer-checked:after:bg-accent"
-                      aria-hidden
-                    />
-                    Apply sales tax to this item
-                  </label>
+                  <div className="mt-4">
+                    <Switch checked={taxable} onChange={setTaxable} label="Apply sales tax to this item" />
+                  </div>
                 </Panel>
               </>
             )}
@@ -474,6 +582,37 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
           </div>
         </div>
       </div>
+
+      {field ? (
+        <>
+          <PhotoGallery
+            open={galleryOpen}
+            onOpenChange={setGalleryOpen}
+            images={[
+              // Attachments first (newest first), then the product photo.
+              ...[...photos].reverse().map((p) => ({ id: p.id, url: p.url, name: p.name, removable: true })),
+              ...(item.imageUrl ? [{ id: 'product', url: item.imageUrl, name: item.name, removable: false }] : []),
+            ]}
+            onRemove={(id) => {
+              const next = photos.filter((p) => p.id !== id)
+              setPhotos(next)
+              if (next.length === 0) setGalleryOpen(false)
+            }}
+            onAddPhotos={canAddPhotos ? () => setLibraryOpen(true) : null}
+          />
+          <PhotoLibraryDialog
+            open={libraryOpen}
+            onOpenChange={setLibraryOpen}
+            max={field.maxPhotos - photos.length}
+            onAttach={(picked) => {
+              // Already attached ones aren't added twice.
+              const added = picked.filter((p) => !photos.some((x) => x.id === p.id)).map((p) => ({ id: p.id, name: p.name, url: p.url, label: field.label }))
+              setPhotos([...photos, ...added].slice(0, field.maxPhotos))
+              setLibraryOpen(false)
+            }}
+          />
+        </>
+      ) : null}
 
       {/* Phones: total, quantity and save stay in reach at the bottom. */}
       <div className="fixed inset-x-0 bottom-0 z-10 flex items-center gap-3 border-t border-border-subtle bg-surface px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:hidden">
@@ -542,6 +681,44 @@ function NotesPanel({ fields, notes, onChange }: { fields: CatalogItem['noteFiel
         </div>
       ) : null}
     </section>
+  )
+}
+
+/**
+ * The big picture on the left. Once photos are attached it shows the newest one, with a badge counting every
+ * picture (attachments plus the product photo); tapping it opens them all in the gallery.
+ */
+function Preview({ item, photos, onOpen }: { item: CatalogItem; photos: LinePhoto[]; onOpen: () => void }) {
+  const newest = photos[photos.length - 1]
+  const shown = newest ? { url: newest.url, name: newest.name } : item.imageUrl ? { url: item.imageUrl, name: item.name } : null
+  const count = photos.length + (item.imageUrl ? 1 : 0)
+  const frame = 'relative block w-full rounded bg-surface p-1 shadow-sm lg:sticky lg:top-0 lg:max-w-[28rem]'
+
+  if (!shown) {
+    return (
+      <div className={frame}>
+        <span className="flex aspect-[4/3] w-full items-center justify-center bg-border-subtle lg:aspect-square">
+          <ImageIcon className="size-1/3 text-text-faint" strokeWidth={1.25} aria-hidden />
+        </span>
+      </div>
+    )
+  }
+
+  const picture = <img src={shown.url} alt={shown.name} className="aspect-[4/3] w-full rounded-sm object-cover lg:aspect-square" />
+  if (photos.length === 0) return <div className={frame}>{picture}</div>
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`View all ${count} photos`}
+      className={cn(frame, 'cursor-pointer transition-opacity duration-150 active:opacity-90 lg:hover:opacity-95')}
+    >
+      {picture}
+      <span className="absolute -top-2 -right-2 flex size-6 items-center justify-center rounded-full bg-info text-xs font-medium text-white tabular shadow-sm" aria-hidden>
+        {count}
+      </span>
+    </button>
   )
 }
 

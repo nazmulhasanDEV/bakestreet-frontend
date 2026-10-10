@@ -43,6 +43,10 @@ export interface PhotoField {
 /** Free-text notes a cake can carry, shown on the item's Notes tab. */
 export type NoteField = 'specialRequest' | 'inscription'
 
+/**
+ * An item's screen is driven entirely by this shape (option groups, notes, photo field). The real app has several
+ * page variants built from it — see docs/catalog-item-variants.md before building the catalog API.
+ */
 export interface CatalogItem {
   id: string
   categoryId: string

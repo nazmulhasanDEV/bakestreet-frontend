@@ -14,14 +14,14 @@ import {
   type QuickChargeResponse,
 } from '@/types/quickCharge'
 
-const BRAND_LABELS = { visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', discover: 'Discover', unknown: 'Card' }
+export const BRAND_LABELS = { visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', discover: 'Discover', unknown: 'Card' }
 /** Card test number 4000 0000 0000 0002 simulates a decline, as with most processors. */
-const DECLINE_LAST4 = '0002'
+export const DECLINE_LAST4 = '0002'
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`
 
 /** Existing customer by phone or email, a new one from what was entered, or the shared walk-in record. */
-function resolveCustomer(input: QuickChargeCustomer | null): Customer {
+export function resolveCustomer(input: QuickChargeCustomer | null): Customer {
   const db = getDb()
   const name = [input?.firstName.trim(), input?.lastName.trim()].filter(Boolean).join(' ')
   const phone = input?.phone ? (storedPhone(input.phone) ?? '') : ''

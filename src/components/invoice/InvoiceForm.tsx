@@ -5,8 +5,10 @@ import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { useStores } from '@/components/orders/useOrders'
 import { CustomerForm } from '@/components/quick-charge/CustomerForm'
 import { draftTotals, localDay, type InvoiceDraft, type InvoiceTab, type ShippingForm } from '@/components/invoice/draft'
+import { ChargeNow } from '@/components/invoice/ChargeNow'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
+import type { CreateOrderRequest } from '@/types/itemizedOrders'
 import { DELIVERY_PROVIDERS, PICKUP_HOURS, type DeliveryProvider } from '@/types/orders'
 
 const hourLabel = (hour: number) => `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`
@@ -350,7 +352,18 @@ const TABS: { value: InvoiceTab; label: string }[] = [
 ]
 
 /** `onSend` validates the whole form and returns whether it's ready to go. */
-export function PaymentTabs({ draft, update, onSend }: { draft: InvoiceDraft; update: InvoiceFormProps['update']; onSend: () => boolean }) {
+export function PaymentTabs({
+  draft,
+  update,
+  onSend,
+  charge,
+}: {
+  draft: InvoiceDraft
+  update: InvoiceFormProps['update']
+  onSend: () => boolean
+  /** Charge Now tab: what's due and how to take it. */
+  charge: { amount: number; pending: boolean; error: unknown; onCharge: (payment: CreateOrderRequest['payment']) => void }
+}) {
   const [notice, setNotice] = useState<string | null>(null)
   const panelId = useId()
   const send = draft.tab === 'send'
@@ -358,15 +371,15 @@ export function PaymentTabs({ draft, update, onSend }: { draft: InvoiceDraft; up
 
   return (
     <section aria-label="Payment" className="space-y-4">
-      <UnderlineTabs tabs={TABS} value={draft.tab} onChange={(tab) => update((d) => ({ ...d, tab }))} label="Payment method" />
-      <div id={panelId} role="tabpanel" className="rounded bg-surface px-4 py-4">
+      <UnderlineTabs tabs={TABS} value={draft.tab} onChange={(tab) => update((d) => ({ ...d, tab }))} label="Payment options" />
+      <div id={panelId} role="tabpanel">
         {send ? (
-          <>
+          <div className="rounded bg-surface px-4 py-4">
             <h3 className="text-sm font-semibold text-text">How it works?</h3>
             <p className="mt-2 text-sm text-text-muted">Customer will be notified via text &amp; email. The order will be confirmed when the customer pays for the order.</p>
-          </>
+          </div>
         ) : (
-          <p className="text-sm text-text-muted">Taking payment from this screen is coming soon. Use Quick Charge in the meantime.</p>
+          <ChargeNow {...charge} />
         )}
       </div>
 

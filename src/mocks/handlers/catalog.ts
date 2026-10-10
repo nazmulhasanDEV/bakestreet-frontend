@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { CATALOG } from '@/mocks/data/catalog'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
+import { itemVariant, type CatalogVariantsResponse, type ItemVariant } from '@/lib/itemVariants'
 import type { CatalogCategoriesResponse, CatalogItemResponse, CatalogItemsResponse } from '@/types/catalog'
 
 const MAX_ITEMS = 60
@@ -40,5 +41,18 @@ export const catalogHandlers = [
     const item = CATALOG.items.find((i) => i.id === params.id)
     if (!item) return errorResponse(404, 'This item is no longer in the catalog.')
     return HttpResponse.json<CatalogItemResponse>({ item })
+  }),
+
+  // Development aid only (not part of the real API): which item-screen variants each category contains,
+  // for the V1–V6 badges on category tiles. See docs/catalog-item-variants.md.
+  http.get('/api/dev/catalog-variants', () => {
+    const categories: Record<string, ItemVariant[]> = {}
+    for (const item of CATALOG.items) {
+      const list = (categories[item.categoryId] ??= [])
+      const v = itemVariant(item)
+      if (!list.includes(v)) list.push(v)
+    }
+    for (const list of Object.values(categories)) list.sort((a, b) => a - b)
+    return HttpResponse.json<CatalogVariantsResponse>({ categories })
   }),
 ]

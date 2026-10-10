@@ -177,7 +177,8 @@ function Stat({ label, value }: { label: string; value: number }) {
   )
 }
 
-function CashPayment({ amount, submit, pending, error }: PanelProps) {
+/** Cash tendered keypad with change due. Also used by Charge Now on Send Invoice / Create Order. */
+export function CashPayment({ amount, submit, pending, error }: Omit<PanelProps, 'canInvoice'>) {
   const [digits, setDigits] = useState('')
   const tendered = Number(digits || '0')
   const change = Math.max(0, tendered - amount)

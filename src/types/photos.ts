@@ -16,11 +16,16 @@ export interface LibraryPhoto {
   createdAt: string
 }
 
-// GET /api/photos?tag=&cursor= → newest first
+// GET /api/photos?tag=&cursor= → newest first (tag: exact, one of /api/photos/tags)
 export interface PhotosResponse {
   photos: LibraryPhoto[]
   nextCursor: string | null
   total: number
+}
+
+// GET /api/photos/tags → every tag in the library, in the order they first appear
+export interface PhotoTagsResponse {
+  tags: string[]
 }
 
 // POST /api/photos → { photo }   (sent as a data URL, like chat attachments)
