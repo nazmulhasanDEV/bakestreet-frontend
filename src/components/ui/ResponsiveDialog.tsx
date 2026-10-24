@@ -22,7 +22,7 @@ export function ResponsiveDialog({ open, onOpenChange, title, children, footer, 
         <Dialog.Content
           aria-describedby={undefined}
           className={cn(
-            'support-panel-in fixed z-[60] flex flex-col overflow-hidden bg-surface shadow-2xl outline-none',
+            'support-panel-in fixed z-[60] flex flex-col overflow-clip bg-surface shadow-2xl outline-none',
             'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]',
             'md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:max-h-[calc(100dvh-4rem)] md:w-[calc(100vw-2rem)] md:max-w-[600px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded md:pb-0',
             className,

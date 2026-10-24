@@ -2,7 +2,10 @@ import { apiRequest } from '@/services/http'
 import type {
   ListOrdersParams,
   OrderDetailResponse,
+  OrderTransfersResponse,
+  RefundOrderRequest,
   MessagingSettings,
+  PaymentSettings,
   OrderMessagesResponse,
   SendOrderMessageRequest,
   SendOrderMessageResponse,
@@ -46,6 +49,9 @@ export const orderService = {
   upcomingDays: (filters: Partial<OrderFilters>) =>
     apiRequest<UpcomingDaysResponse>(`/orders/upcoming-days?${filterParams(filters)}`),
 
+  rangeDays: (from: string, to: string, filters: Partial<OrderFilters>) =>
+    apiRequest<UpcomingDaysResponse>(`/orders/range-days?${filterParams(filters, new URLSearchParams({ from, to }))}`),
+
   updateProgress: (id: string, completedSteps: number) =>
     apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/progress`, {
       method: 'PUT',
@@ -62,6 +68,8 @@ export const orderService = {
 
   get: (id: string) => apiRequest<OrderDetailResponse>(`/orders/${encodeURIComponent(id)}`),
 
+  transfers: (id: string) => apiRequest<OrderTransfersResponse>(`/orders/${encodeURIComponent(id)}/transfers`),
+
   updateInstructions: (id: string, instructions: string | null) =>
     apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -76,6 +84,9 @@ export const orderService = {
 
   stores: () => apiRequest<StoresResponse>('/stores'),
 
+  refund: (id: string, body: RefundOrderRequest) =>
+    apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/refunds`, { method: 'POST', body: JSON.stringify(body) }),
+
   cancel: (id: string) => apiRequest<OrderResponse>(`/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 
   storePolicy: () => apiRequest<StorePolicy>('/settings/store-policy'),
@@ -87,6 +98,8 @@ export const orderService = {
     }),
 
   messagingSettings: () => apiRequest<MessagingSettings>('/settings/messaging'),
+
+  paymentSettings: () => apiRequest<PaymentSettings>('/settings/payments'),
 
   messages: (id: string) => apiRequest<OrderMessagesResponse>(`/orders/${encodeURIComponent(id)}/messages`),
 

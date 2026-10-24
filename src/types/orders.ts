@@ -20,6 +20,19 @@ export type OrderStatus = 'confirmed' | 'canceled'
 export type SalesChannel = 'online' | 'in_store' | 'commercial'
 export type PaymentMethod = 'card' | 'cash' | 'other'
 
+/** Where an in-store sale was rung up. */
+export type StationId = 'pos_1' | 'pos_2' | 'pos_3' | 'virtual'
+
+export interface Station {
+  id: StationId
+  /** e.g. "POS.1", "Virtual POS" */
+  name: string
+  /** A physical register, or a staff device (phone/computer) acting as one. */
+  kind: 'terminal' | 'virtual'
+  /** Short label for the badge, e.g. "P1". */
+  badge: string
+}
+
 /** Order Progress steps, in order. `completedSteps` counts how many are done (0–4). */
 export const PROGRESS_STEPS = ['Baking', 'Icing', 'Decorating', 'Review'] as const
 
@@ -55,6 +68,31 @@ export interface OrderPayment {
   method: PaymentMethod
   amount: Cents
   paidAt: string
+  /** Who took it: the staff member at the counter, or the customer for online orders. */
+  takenBy: string
+}
+
+export type RefundReason = 'mistake' | 'change' | 'delay' | 'other'
+
+export const REFUND_REASONS: { value: RefundReason; label: string }[] = [
+  { value: 'mistake', label: 'Mistake - order incorrectly made' },
+  { value: 'change', label: 'Change - items changed or removed' },
+  { value: 'delay', label: 'Delay - order not fulfilled on time' },
+  { value: 'other', label: 'Other' },
+]
+
+/** What can still be refunded: everything paid (tips included) less earlier refunds. */
+export const refundableAmount = (order: Pick<Order, 'payments' | 'refunds'>): Cents =>
+  order.payments.reduce((s, p) => s + p.amount, 0) - (order.refunds ?? []).reduce((s, r) => s + r.amount, 0)
+
+export interface OrderRefund {
+  id: string
+  amount: Cents
+  reason: RefundReason
+  note: string
+  refundedAt: string
+  /** Staff member who issued it. */
+  refundedBy: string
 }
 
 export interface Order {
@@ -70,16 +108,22 @@ export interface Order {
   delivery: DeliveryDetails | null
   status: OrderStatus
   channel: SalesChannel
+  /** In-store orders only: the station that took the sale. */
+  station: StationId | null
   /** The pickup window. */
   dueStart: string
   dueEnd: string
   items: OrderItem[]
-  /** Items plus any delivery fee (tip excluded). */
+  /** Sales tax charged on the order (0 for orders placed before tax was tracked). */
+  tax: Cents
+  /** Items plus tax and any delivery fee (tip excluded). */
   total: Cents
   tip: Cents
   payments: OrderPayment[]
   /** Sum of payments, excluding tip. */
   amountPaid: Cents
+  /** Money given back (Payment Details → refund). Missing on orders saved before refunds existed. */
+  refunds?: OrderRefund[]
   completedSteps: number
   createdAt: string
   updatedAt: string
@@ -100,6 +144,7 @@ export type OrderEventKind =
   | 'canceled'
   | 'receipt'
   | 'fulfillment'
+  | 'refund'
 
 export interface OrderEvent {
   id: string
@@ -109,6 +154,31 @@ export interface OrderEvent {
   at: string
   /** Who did it: a staff name, or "Customer" / "System". */
   actor: string
+}
+
+// POST /api/orders/:id/refunds → 201 { order }   (only on completed orders; up to what's been paid and not yet refunded)
+export interface RefundOrderRequest {
+  amount: Cents
+  reason: RefundReason
+  note: string
+}
+
+// GET /api/orders/:id/transfers → card payments paid out to the bakery's bank (cash and other payments aren't transferred)
+export interface OrderTransfer {
+  paymentId: string
+  /** "Terminal Payment" (card at the counter) or "Online Payment". */
+  label: string
+  /** The payment, tip included. */
+  amount: Cents
+  /** Processing fee kept back. */
+  fee: Cents
+  /** amount − fee: what goes to the bank. */
+  net: Cents
+  initiatedAt: string
+}
+
+export interface OrderTransfersResponse {
+  transfers: OrderTransfer[]
 }
 
 // GET /api/orders/:id
@@ -188,6 +258,9 @@ export interface OrderMessage {
   createdAt: string
 }
 
+/** A chat message as the chat box shows it (about an order or a quote). */
+export type ChatMessage = Omit<OrderMessage, 'orderId'>
+
 export const ORDER_MESSAGE_MAX_LENGTH = 1000
 export const ORDER_MESSAGE_ATTACHMENT_MAX_BYTES = 1024 * 1024
 export const ORDER_MESSAGE_ATTACHMENT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'] as const
@@ -205,6 +278,12 @@ export interface SendOrderMessageRequest {
 
 export interface SendOrderMessageResponse {
   message: OrderMessage
+}
+
+// GET /api/settings/payments
+export interface PaymentSettings {
+  /** A card reader is paired for in-store card payments. */
+  cardReaderConfigured: boolean
 }
 
 // GET /api/settings/messaging
@@ -266,6 +345,8 @@ export interface UpcomingDay {
   total: Cents
 }
 
+// GET /api/orders/upcoming-days?type=&fulfillment=&store=
+// GET /api/orders/range-days?from=&to=&type=&fulfillment=&store=   (Date Range tab; only days with orders)
 export interface UpcomingDaysResponse {
   days: UpcomingDay[]
 }

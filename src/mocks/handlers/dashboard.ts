@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw'
+import { STATIONS } from '@/mocks/data/orders'
 import { allOrders, dayKey } from '@/mocks/handlers/orders'
 import { simulateNetwork } from '@/mocks/utils'
-import type { DashboardSummary } from '@/types/dashboard'
+import type { DashboardSummary, StationSummary } from '@/types/dashboard'
 import type { Order, PaymentMethod, SalesChannel } from '@/types/orders'
 
 const sumTotals = (list: Order[]) => list.reduce((sum, o) => sum + o.total, 0)
@@ -21,7 +22,23 @@ export const dashboardHandlers = [
     const toGo = todays.filter((o) => dayKey(o.dueStart) === today)
     const future = todays.filter((o) => dayKey(o.dueStart) > today)
 
+    const stations = STATIONS.map((station): StationSummary => {
+      const taken = todays.filter((o) => o.station === station.id)
+      const payments = taken.flatMap((o) => o.payments)
+      return {
+        ...station,
+        amount: sumTotals(taken),
+        orderCount: taken.length,
+        byMethod: methods
+          .map((key) => ({ key, amount: payments.filter((p) => p.method === key).reduce((s, p) => s + p.amount, 0) }))
+          .filter((m) => m.amount > 0),
+      }
+    })
+      .filter((s) => s.orderCount > 0)
+      .sort((a, b) => b.amount - a.amount)
+
     return HttpResponse.json<DashboardSummary>({
+      stations,
       totalSales: sumTotals(todays),
       orderCount: todays.length,
       tips: todays.reduce((sum, o) => sum + o.tip, 0),

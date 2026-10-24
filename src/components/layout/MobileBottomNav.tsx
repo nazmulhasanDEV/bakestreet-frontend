@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { House, Menu, Plus, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
+import { CreateSheet } from '@/components/layout/CreateMenu'
 import { MoreSheet } from '@/components/layout/MoreSheet'
 import { cn } from '@/lib/cn'
 import { navGroups } from '@/lib/nav'
@@ -34,19 +35,21 @@ export function MobileBottomNav() {
           </NavLink>
 
           <div className="flex flex-1 items-start justify-center">
-            <button
-              type="button"
-              aria-label="Create"
-              className="-mt-5 flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg ring-4 ring-surface transition-colors duration-150 active:bg-accent-hover disabled:opacity-50"
-            >
-              <Plus size={26} />
-            </button>
+            <CreateSheet>
+              <button
+                type="button"
+                aria-label="Create"
+                className="-mt-5 flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg ring-4 ring-surface transition-colors duration-150 active:bg-accent-hover disabled:opacity-50"
+              >
+                <Plus size={26} />
+              </button>
+            </CreateSheet>
           </div>
 
-          <button type="button" className={tabClasses}>
+          <NavLink to="/catalog" className={({ isActive }) => cn(tabClasses, isActive && 'text-accent')}>
             <ShoppingCart size={22} strokeWidth={1.75} />
             Catalog
-          </button>
+          </NavLink>
           <button
             type="button"
             aria-haspopup="dialog"

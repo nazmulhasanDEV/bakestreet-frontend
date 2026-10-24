@@ -3,7 +3,10 @@ import { createNotificationsSeed } from '@/mocks/data/notifications'
 import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
-import type { MessagingSettings, Order, OrderEvent, OrderMessage, PrintingSettings } from '@/types/orders'
+import type { LibraryPhoto } from '@/types/photos'
+import type { QuoteMessage, QuoteRequest } from '@/types/quotes'
+import type { CatalogItem, CatalogListItem, CreateCatalogItemRequest } from '@/types/catalog'
+import type { MessagingSettings, Order, OrderEvent, OrderMessage, PaymentSettings, PrintingSettings } from '@/types/orders'
 import type { SupportConversationStatus, SupportMessage, SupportPreferences } from '@/types/support'
 
 export const SUPPORT_NAME = 'BakeStreet'
@@ -42,6 +45,7 @@ export interface MockDb {
   orderMessages: Record<string, OrderMessage[]>
   printing: PrintingSettings
   messaging: MessagingSettings
+  payments: PaymentSettings
   notifications: {
     items: AppNotification[]
     /**
@@ -50,9 +54,21 @@ export interface MockDb {
      */
     acknowledgedOrderIds: string[]
   }
+  /** Photos added to the library, newest first (the sample library itself ships in code). Optional for older saved databases. */
+  photoUploads?: LibraryPhoto[]
+  /** Items added from Catalog → Add Item (the built-in catalog ships in code). Optional for older saved databases. */
+  catalogCreated?: { item: CatalogItem; listing: CatalogListItem; input?: CreateCatalogItemRequest }[]
+  /** Built-in items changed with ⋮ → Edit, by id: they replace the built-in version. */
+  catalogEdited?: Record<string, { item: CatalogItem; listing: CatalogListItem; input: CreateCatalogItemRequest }>
+  /** Quote requests (seeded on first use). Optional for older saved databases. */
+  quotes?: QuoteRequest[]
+  /** Chat about a quote, per quote id (seeded on first use). */
+  quoteMessages?: Record<string, QuoteMessage[]>
+  /** Local day (YYYY-MM-DD) the dates were last lined up with; on a later day they move forward by whole days. */
+  datedOn?: string
 }
 
-export const DB_VERSION = 10
+export const DB_VERSION = 15
 
 export function greetingMessage(conversationId: string, createdAt: string): DbSupportMessage {
   return {
@@ -93,9 +109,11 @@ export function createSeed(now = new Date()): MockDb {
     orderMessages: createOrderMessagesSeed(orders, 'The Bakery House'),
     printing: { receiptPrinterConfigured: false },
     messaging: { smsConfigured: false },
+    payments: { cardReaderConfigured: false },
     notifications: {
       items: createNotificationsSeed(now),
       acknowledgedOrderIds: [],
     },
+    photoUploads: [],
   }
 }

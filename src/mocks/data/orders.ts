@@ -1,9 +1,16 @@
 import type { Customer } from '@/types/customers'
-import type { Order, OrderItem, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Store } from '@/types/orders'
+import type { Order, OrderItem, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Station, StationId, Store } from '@/types/orders'
+
+export const STATIONS: Station[] = [
+  { id: 'pos_1', name: 'POS.1', kind: 'terminal', badge: 'P1' },
+  { id: 'pos_2', name: 'POS.2', kind: 'terminal', badge: 'P2' },
+  { id: 'pos_3', name: 'POS.3', kind: 'terminal', badge: 'P3' },
+  { id: 'virtual', name: 'Virtual POS', kind: 'virtual', badge: 'V' },
+]
 
 export const STORES: Store[] = [
   { id: 'store_bryn_mawr', name: '604 W. Lancaster Ave.', city: 'Bryn Mawr, PA', zip: '19010' },
-  { id: 'store_ardmore', name: '35 W Lancaster Ave', city: 'Ardmore, PA', zip: '19003' },
+  { id: 'store_paoli', name: '35 W Lancaster Ave', city: 'Paoli, PA', zip: '19301' },
 ]
 
 // Fictional customers.
@@ -83,6 +90,14 @@ export function createCustomersSeed(): Customer[] {
   }))
 }
 
+// Staff on the counter (the account owner takes payments too).
+const STAFF = ['Claire Whitaker', 'George Ibrahim', 'Maya Ortiz']
+
+/** Who took a payment on a seeded order: the customer online, otherwise someone at the counter. */
+export function seededTakenBy(order: Pick<Order, 'channel' | 'number' | 'customer'>): string {
+  return order.channel === 'online' ? order.customer.name : STAFF[order.number % STAFF.length]!
+}
+
 export function createOrdersSeed(customers: Customer[], now = new Date()): Order[] {
   const rand = mulberry32(20260925)
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!
@@ -148,10 +163,12 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const at = (dayOffset: number, hour: number, minute = 0) =>
     new Date(startOfToday.getFullYear(), startOfToday.getMonth(), startOfToday.getDate() + dayOffset, hour, minute)
+  // Orders placed today are spread from midnight to a few minutes ago.
+  const minutesToday = Math.max(0, Math.floor((now.getTime() - startOfToday.getTime()) / 60_000) - 3)
   const clampToNow = (d: Date) => (d.getTime() > now.getTime() ? new Date(now.getTime() - between(5, 90) * 60_000) : d)
 
   // Busy around today, lighter further out.
-  const perDay = (offset: number) => (offset < -7 ? 1 : offset < 0 ? 3 : offset === 0 ? 14 : offset <= 3 ? 12 - offset * 2 : 2)
+  const perDay = (offset: number) => (offset < -7 ? 1 : offset < 0 ? 3 : offset === 0 ? 16 : offset <= 3 ? 12 - offset * 2 : 2)
 
   const orders: Order[] = []
   let number = 4100
@@ -162,9 +179,9 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
       const dueStart = at(offset, hour)
       const dueEnd = at(offset, hour + 1)
 
-      // Future orders were mostly placed in the last few days; about a third of them today.
+      // Future orders were mostly placed in the last few days; about half of them today (a busy Recent tab, ~30 orders).
       let createdAt: Date
-      if (offset >= 0 && chance(0.4)) createdAt = clampToNow(at(0, between(0, 11), between(0, 59)))
+      if (offset >= 0 && chance(0.5)) createdAt = new Date(startOfToday.getTime() + between(0, minutesToday) * 60_000)
       else createdAt = clampToNow(at(Math.min(offset, 0) - between(1, 8), between(8, 20), between(0, 59)))
 
       const isCustom = chance(0.3)
@@ -202,6 +219,7 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
           method,
           amount: (paidInFull ? total : Math.round(total / 2)) + tip,
           paidAt: createdAt.toISOString(),
+          takenBy: '',
         },
       ]
 
@@ -226,12 +244,15 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
         store: chance(0.8) ? STORES[0]! : STORES[1]!,
         status: canceled ? 'canceled' : 'confirmed',
         channel,
+        // POS.3 is the busy front counter; deterministic so the rest of the seed is unchanged.
+        station: channel === 'in_store' ? (['pos_3', 'pos_3', 'pos_1', 'virtual', 'pos_2', 'pos_3'] as StationId[])[number % 6]! : null,
         dueStart: dueStart.toISOString(),
         dueEnd: dueEnd.toISOString(),
         items,
+        tax: 0,
         total,
         tip,
-        payments,
+        payments: payments.map((x) => ({ ...x, takenBy: seededTakenBy({ channel, number, customer }) })),
         amountPaid: payments.reduce((s, p) => s + p.amount, 0) - tip,
         completedSteps: canceled ? 0 : offset < 0 ? 4 : offset === 0 ? between(0, 4) : 0,
         createdAt: createdAt.toISOString(),

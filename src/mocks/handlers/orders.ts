@@ -5,6 +5,8 @@ import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils
 import {
   ORDER_INSTRUCTIONS_MAX_LENGTH,
   PROGRESS_STEPS,
+  REFUND_REASONS,
+  refundableAmount,
   type OrderDetailResponse,
   type OrderEvent,
   type OrderEventKind,
@@ -18,6 +20,7 @@ import {
   type StoresResponse,
   type UpdateFulfillmentRequest,
   type MessagingSettings,
+  type PaymentSettings,
   type OrderMessage,
   type OrderMessagesResponse,
   type SendOrderMessageRequest,
@@ -31,7 +34,11 @@ import {
   type Order,
   type OrderFilterOptions,
   type OrderResponse,
+  type RefundOrderRequest,
+  type OrderTransfer,
+  type OrderTransfersResponse,
   type PrintingSettings,
+  type UpcomingDay,
   type UpcomingDaysResponse,
   type UpdateOrderProgressRequest,
 } from '@/types/orders'
@@ -51,7 +58,7 @@ function startOfDay(offsetDays = 0): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays)
 }
 
-function parseDay(value: string | null): Date | null {
+export function parseDay(value: string | null): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   const [y, m, d] = value.split('-').map(Number) as [number, number, number]
   const date = new Date(y, m - 1, d)
@@ -93,7 +100,30 @@ const notFound = () => errorResponse(404, 'This order no longer exists.')
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
 /** Records something a staff member did to an order, for its History. */
-function recordEvent(order: Order, kind: OrderEventKind, description: string) {
+/** A chat message from the request body, checked (text and/or one small image or PDF); or the error to send. */
+export async function readChatMessage(request: Request): Promise<{ body: string; attachment: SendOrderMessageRequest['attachment'] } | Response> {
+  let input: SendOrderMessageRequest
+  try {
+    input = (await request.json()) as SendOrderMessageRequest
+  } catch {
+    return errorResponse(400, 'Request body must be JSON.')
+  }
+  const body = typeof input.body === 'string' ? input.body.trim() : ''
+  const attachment = input.attachment ?? null
+  if (!body && !attachment) return errorResponse(400, 'Type a message or attach a file.', { body: 'Type a message or attach a file.' })
+  if (body.length > ORDER_MESSAGE_MAX_LENGTH) {
+    return errorResponse(400, `Messages can be at most ${ORDER_MESSAGE_MAX_LENGTH} characters.`)
+  }
+  if (attachment) {
+    if (!(ORDER_MESSAGE_ATTACHMENT_TYPES as readonly string[]).includes(attachment.type) || !attachment.url?.startsWith('data:')) {
+      return errorResponse(415, 'Only images (PNG, JPG, GIF, WebP) and PDF files can be attached.')
+    }
+    if (attachment.size > ORDER_MESSAGE_ATTACHMENT_MAX_BYTES) return errorResponse(413, 'Files must be 1 MB or smaller.')
+  }
+  return { body, attachment }
+}
+
+export function recordEvent(order: Order, kind: OrderEventKind, description: string) {
   const db = getDb()
   const events = (db.orderEvents[order.id] ??= [])
   events.push({ id: `evt_${crypto.randomUUID()}`, kind, description, at: new Date().toISOString(), actor: db.user.name })
@@ -171,6 +201,30 @@ export const orderHandlers = [
       }
     }
     return HttpResponse.json<UpcomingDaysResponse>({ days })
+  }),
+
+  // Date Range tab: each day in the range that has orders, with its count and total (same orders as the list).
+  http.get('/api/orders/range-days', async ({ request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+
+    const url = new URL(request.url)
+    const from = parseDay(url.searchParams.get('from'))
+    const to = parseDay(url.searchParams.get('to'))
+    if (!from || !to || from > to) return errorResponse(400, 'Enter a valid date range.')
+    if ((to.getTime() - from.getTime()) / DAY_MS > MAX_RANGE_DAYS) return errorResponse(400, 'Choose a range of one year or less.')
+    const fromKey = dayKey(from)
+    const toKey = dayKey(to)
+    const byDay = new Map<string, UpcomingDay>()
+    for (const o of allOrders()) {
+      const key = dayKey(o.dueStart)
+      if (key < fromKey || key > toKey || !matchesFilters(o, url, true)) continue
+      const day = byDay.get(key) ?? { date: key, count: 0, total: 0 }
+      day.count++
+      day.total += o.total
+      byDay.set(key, day)
+    }
+    return HttpResponse.json<UpcomingDaysResponse>({ days: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)) })
   }),
 
   http.get('/api/orders', async ({ request }) => {
@@ -286,6 +340,28 @@ export const orderHandlers = [
   }),
 
   // After the fixed /api/orders/* paths above, so "filters" isn't read as an id.
+  http.get('/api/orders/:id/transfers', async ({ params }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    const order = findOrder(params.id)
+    if (!order) return notFound()
+    const transfers: OrderTransfer[] = order.payments
+      .filter((p) => p.method === 'card')
+      .map((p) => {
+        // Card processing: 2.9% + 6¢; the payout starts a few minutes after the charge.
+        const fee = Math.round(p.amount * 0.029) + 6
+        return {
+          paymentId: p.id,
+          label: order.channel === 'online' ? 'Online Payment' : 'Terminal Payment',
+          amount: p.amount,
+          fee,
+          net: p.amount - fee,
+          initiatedAt: new Date(new Date(p.paidAt).getTime() + 9 * 60_000).toISOString(),
+        }
+      })
+    return HttpResponse.json<OrderTransfersResponse>({ transfers })
+  }),
+
   http.get('/api/orders/:id', async ({ params }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
@@ -393,7 +469,7 @@ export const orderHandlers = [
       order.dueStart = dueStart
       order.dueEnd = dueEnd
       order.store = store!
-      order.total = subtotal + (delivery?.fee ?? 0)
+      order.total = subtotal + order.tax + (delivery?.fee ?? 0)
       // A real edit: the kitchen copy is now out of date.
       order.updatedAt = new Date().toISOString()
       recordEvent(order, 'fulfillment', `Changed to ${describe(order)} (was ${before})`)
@@ -408,6 +484,41 @@ export const orderHandlers = [
     return HttpResponse.json<StoresResponse>({ stores: STORES })
   }),
 
+  http.post('/api/orders/:id/refunds', async ({ params, request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+
+    const order = findOrder(params.id)
+    if (!order) return notFound()
+    if (order.status === 'canceled' || order.completedSteps < PROGRESS_STEPS.length) return errorResponse(409, 'Only completed orders can be refunded.')
+    let input: RefundOrderRequest
+    try {
+      input = (await request.json()) as RefundOrderRequest
+    } catch {
+      return errorResponse(400, 'Request body must be JSON.')
+    }
+    const left = refundableAmount(order)
+    const reason = REFUND_REASONS.find((r) => r.value === input?.reason)
+    if (left <= 0) return errorResponse(409, 'This order has already been fully refunded.')
+    if (!Number.isInteger(input.amount) || input.amount < 1) return errorResponse(400, 'Enter an amount to refund.', { amount: 'Enter an amount to refund.' })
+    if (input.amount > left) {
+      const message = `You can refund up to ${(left / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}.`
+      return errorResponse(400, message, { amount: message })
+    }
+    if (!reason) return errorResponse(400, 'Choose a refund reason.', { reason: 'Choose a refund reason.' })
+    if (typeof input.note !== 'string' || input.note.length > 500) return errorResponse(400, 'Keep the note under 500 characters.', { note: 'Keep the note under 500 characters.' })
+
+    const now = new Date().toISOString()
+    order.refunds = [
+      ...(order.refunds ?? []),
+      { id: `ref_${crypto.randomUUID()}`, amount: input.amount, reason: reason.value, note: input.note.trim(), refundedAt: now, refundedBy: getDb().user.name },
+    ]
+    order.updatedAt = now
+    recordEvent(order, 'refund', `Refunded ${(input.amount / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })} (${reason.label})`)
+    save()
+    return HttpResponse.json<OrderResponse>({ order }, { status: 201 })
+  }),
+
   http.post('/api/orders/:id/cancel', async ({ params }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
@@ -415,6 +526,7 @@ export const orderHandlers = [
     const order = findOrder(params.id)
     if (!order) return notFound()
     if (order.status === 'canceled') return errorResponse(409, 'This order is already canceled.')
+    if (order.completedSteps >= PROGRESS_STEPS.length) return errorResponse(409, "This order is completed and can't be canceled. Refund it instead.")
     order.status = 'canceled'
     order.canceledAt = new Date().toISOString()
     order.completedSteps = 0
@@ -437,24 +549,9 @@ export const orderHandlers = [
 
     const order = findOrder(params.id)
     if (!order) return notFound()
-    let input: SendOrderMessageRequest
-    try {
-      input = (await request.json()) as SendOrderMessageRequest
-    } catch {
-      return errorResponse(400, 'Request body must be JSON.')
-    }
-    const body = typeof input.body === 'string' ? input.body.trim() : ''
-    const attachment = input.attachment ?? null
-    if (!body && !attachment) return errorResponse(400, 'Type a message or attach a file.', { body: 'Type a message or attach a file.' })
-    if (body.length > ORDER_MESSAGE_MAX_LENGTH) {
-      return errorResponse(400, `Messages can be at most ${ORDER_MESSAGE_MAX_LENGTH} characters.`)
-    }
-    if (attachment) {
-      if (!(ORDER_MESSAGE_ATTACHMENT_TYPES as readonly string[]).includes(attachment.type) || !attachment.url?.startsWith('data:')) {
-        return errorResponse(415, 'Only images (PNG, JPG, GIF, WebP) and PDF files can be attached.')
-      }
-      if (attachment.size > ORDER_MESSAGE_ATTACHMENT_MAX_BYTES) return errorResponse(413, 'Files must be 1 MB or smaller.')
-    }
+    const input = await readChatMessage(request)
+    if (input instanceof Response) return input
+    const { body, attachment } = input
 
     const db = getDb()
     const message: OrderMessage = {
@@ -499,6 +596,12 @@ export const orderHandlers = [
     recordEvent(order, 'receipt', `Receipt ${input.channel === 'email' ? 'emailed' : 'texted'} to ${sentTo}`)
     save()
     return HttpResponse.json<SendReceiptResponse>({ sentTo }, { status: 202 })
+  }),
+
+  http.get('/api/settings/payments', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    return HttpResponse.json<PaymentSettings>(getDb().payments)
   }),
 
   http.get('/api/settings/messaging', async () => {

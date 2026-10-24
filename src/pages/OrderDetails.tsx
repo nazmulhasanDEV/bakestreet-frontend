@@ -5,22 +5,23 @@ import {
   Cake,
   ChevronDown,
   ChevronLeft,
-  Landmark,
+  CircleCheck,
   Loader2,
   MessageSquareMore,
   Pencil,
   Printer,
-  ReceiptText,
   UserRound,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { ActionButton, ComingSoonButton, iconButton, Section, Tip } from '@/components/ui/DetailSection'
+import { ActionButton, iconButton, Section, Tip } from '@/components/ui/DetailSection'
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatAgo, formatDueWindow, formatLongDateTime, fulfillmentPlace } from '@/components/orders/format'
 import { CustomerChatDialog } from '@/components/orders/CustomerChatDialog'
 import { OrderItemLine } from '@/components/orders/OrderItemLine'
 import { DetailedReceiptDialog } from '@/components/orders/DetailedReceiptDialog'
+import { RefundDialog } from '@/components/orders/RefundDialog'
+import { TransfersDialog } from '@/components/orders/TransfersDialog'
 import { OrderProgressDialog } from '@/components/orders/OrderProgressDialog'
 import { PrintOrderFlow } from '@/components/orders/PrintOrderFlow'
 import {
@@ -75,8 +76,45 @@ function Accordion({ title, children }: { title: string; children: ReactNode }) 
 
 // ───────────────────────── Sections ─────────────────────────
 
+/** Long receipt (Transactions): the icon supplied with the design. */
+function ReceiptLongIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M19.5 3.5 18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v3c0 1.66 1.34 3 3 3h12c1.66 0 3-1.34 3-3V2zM15 20H6c-.55 0-1-.45-1-1v-1h10zm4-1c0 .55-.45 1-1 1s-1-.45-1-1v-3H8V5h11z" />
+      <path d="M9 7h6v2H9zm7 0h2v2h-2zm-7 3h6v2H9zm7 0h2v2h-2z" />
+    </svg>
+  )
+}
+
+/** Bank (Transfers): the outline icon supplied with the design. */
+function LandmarkIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M10 18v-7" />
+      <path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" />
+      <path d="M14 18v-7" />
+      <path d="M18 18v-7" />
+      <path d="M3 22h18" />
+      <path d="M6 18v-7" />
+    </svg>
+  )
+}
+
+/** Dollar in circling arrows (Refund): the filled icon supplied with the design. */
+function CurrencyExchangeIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M12.89 11.1c-1.78-.59-2.64-.96-2.64-1.9 0-1.02 1.11-1.39 1.81-1.39 1.31 0 1.79.99 1.9 1.34l1.58-.67c-.15-.45-.82-1.92-2.54-2.24V5h-2v1.26c-2.48.56-2.49 2.86-2.49 2.96 0 2.27 2.25 2.91 3.35 3.31 1.58.56 2.28 1.07 2.28 2.03 0 1.13-1.05 1.61-1.98 1.61-1.82 0-2.34-1.87-2.4-2.09l-1.66.67c.63 2.19 2.28 2.78 2.9 2.96V19h2v-1.24c.4-.09 2.9-.59 2.9-3.22 0-1.39-.61-2.61-3.01-3.44M3 21H1v-6h6v2H4.52c1.61 2.41 4.36 4 7.48 4 4.97 0 9-4.03 9-9h2c0 6.08-4.92 11-11 11-3.72 0-7.01-1.85-9-4.67zm-2-9C1 5.92 5.92 1 12 1c3.72 0 7.01 1.85 9 4.67V3h2v6h-6V7h2.48C17.87 4.59 15.12 3 12 3c-4.97 0-9 4.03-9 9z" />
+    </svg>
+  )
+}
+
 function PaymentSection({ order }: { order: Order }) {
   const [open, setOpen] = useState(false)
+  const [transfersOpen, setTransfersOpen] = useState(false)
+  const [refundOpen, setRefundOpen] = useState(false)
+  const [refunded, setRefunded] = useState<number | null>(null)
+  const refundedTotal = (order.refunds ?? []).reduce((sum, r) => sum + r.amount, 0)
   const balance = Math.max(0, order.total - order.amountPaid)
   const subtotal = order.items.reduce((s, i) => s + i.quantity * i.unitPrice, 0)
   return (
@@ -84,8 +122,24 @@ function PaymentSection({ order }: { order: Order }) {
       title="Payment Details"
       actions={
         <>
-          <ComingSoonButton label="Record a payment" icon={<ReceiptText size={18} />} />
-          <ComingSoonButton label="Refunds & deposits" icon={<Landmark size={18} />} />
+          <Tip label="Transactions">
+            <Link to={`/orders/${encodeURIComponent(order.id)}/transactions`} aria-label="Transactions" className={iconButton}>
+              <ReceiptLongIcon />
+            </Link>
+          </Tip>
+          <Tip label="Transfers">
+            <button type="button" onClick={() => setTransfersOpen(true)} aria-label="Transfers" className={iconButton}>
+              <LandmarkIcon />
+            </button>
+          </Tip>
+          {/* Finished orders can be refunded. */}
+          {order.status !== 'canceled' && order.completedSteps >= PROGRESS_STEPS.length ? (
+            <Tip label="Refund">
+              <button type="button" onClick={() => setRefundOpen(true)} aria-label="Refund" className={iconButton}>
+                <CurrencyExchangeIcon />
+              </button>
+            </Tip>
+          ) : null}
         </>
       }
     >
@@ -107,6 +161,12 @@ function PaymentSection({ order }: { order: Order }) {
             <dt className="text-text-muted">Items subtotal ({order.items.length})</dt>
             <dd className="text-text tabular">{formatMoney(subtotal)}</dd>
           </div>
+          {order.tax > 0 ? (
+            <div className="flex justify-between">
+              <dt className="text-text-muted">Sales tax</dt>
+              <dd className="text-text tabular">{formatMoney(order.tax)}</dd>
+            </div>
+          ) : null}
           {order.delivery ? (
             <div className="flex justify-between">
               <dt className="text-text-muted">Delivery</dt>
@@ -126,11 +186,24 @@ function PaymentSection({ order }: { order: Order }) {
           <dt className="tracking-widest text-text-muted uppercase">Amount Paid</dt>
           <dd className="text-text-muted tabular">{formatMoney(order.amountPaid)}</dd>
         </div>
+        {refundedTotal > 0 ? (
+          <div className="flex justify-between">
+            <dt className="tracking-widest text-text-muted uppercase">Refunded</dt>
+            <dd className="text-text-muted tabular">−{formatMoney(refundedTotal)}</dd>
+          </div>
+        ) : null}
         <div className="flex justify-between">
           <dt className="tracking-widest text-text-muted uppercase">Balance Due</dt>
           <dd className={cn('tabular', balance > 0 ? 'font-medium text-danger' : 'text-warning')}>{formatMoney(balance)}</dd>
         </div>
       </dl>
+      {refunded !== null ? (
+        <p role="status" className="border-t border-border-subtle px-4 py-2.5 text-sm text-success">
+          Refunded {formatMoney(refunded)}.
+        </p>
+      ) : null}
+      <TransfersDialog orderId={order.id} open={transfersOpen} onOpenChange={setTransfersOpen} />
+      <RefundDialog order={order} open={refundOpen} onOpenChange={setRefundOpen} onRefunded={setRefunded} />
     </Section>
   )
 }
@@ -421,8 +494,15 @@ export function OrderDetails() {
   } else {
     const { order, history } = data
     const canceled = order.status === 'canceled'
+    const completed = !canceled && order.completedSteps >= PROGRESS_STEPS.length
     content = (
       <div className="space-y-6">
+        {completed ? (
+          <p role="status" className="flex items-center gap-3 rounded bg-success-tint px-4 py-3 text-sm text-text">
+            <CircleCheck size={20} className="shrink-0 text-success" aria-hidden />
+            This order has been completed!
+          </p>
+        ) : null}
         <header>
           <h1 className="text-[clamp(1.375rem,1.2rem+0.8vw,1.75rem)] leading-tight font-bold text-text">
             <span className="capitalize">{order.fulfillment}</span> Order • {titleDate.format(new Date(order.dueStart)).replace(',', '')}
@@ -523,7 +603,8 @@ export function OrderDetails() {
             </div>
 
             <div className="space-y-3 pt-2 text-center">
-              {canceled ? null : (
+              {/* Completed orders can be refunded, not canceled. */}
+              {canceled || completed ? null : (
                 <button
                   type="button"
                   onClick={() => setCancelOpen(true)}
@@ -544,7 +625,7 @@ export function OrderDetails() {
         {progressOpen ? <OrderProgressDialog order={order} open onOpenChange={setProgressOpen} /> : null}
         {printing ? <PrintOrderFlow order={order} onDone={() => setPrinting(false)} /> : null}
         <CancelOrderDialog order={order} open={cancelOpen} onOpenChange={setCancelOpen} />
-        <CustomerChatDialog order={order} open={chatOpen} onOpenChange={setChatOpen} />
+        <CustomerChatDialog customer={order.customer} thread={{ kind: 'order', id: order.id }} open={chatOpen} onOpenChange={setChatOpen} />
       </div>
     )
   }

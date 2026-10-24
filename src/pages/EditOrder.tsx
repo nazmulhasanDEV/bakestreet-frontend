@@ -398,8 +398,8 @@ function EditForm({ order }: { order: Order }) {
           </p>
         ) : null}
 
-        {/* Sticky above the phone tab bar; in the flow on desktop. */}
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 grid grid-cols-2 gap-3 rounded bg-edit py-2 lg:static lg:py-0">
+        {/* Sticky above the phone tab bar (main's bottom padding clears it); in the flow on desktop. */}
+        <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-3 rounded bg-edit py-2 lg:static lg:py-0">
           <button
             type="button"
             onClick={cancel}
@@ -436,7 +436,7 @@ function EditForm({ order }: { order: Order }) {
       >
         <p className="px-6 py-6 text-[15px] text-text-muted">Your changes to this order haven't been saved.</p>
       </ResponsiveDialog>
-      <CustomerChatDialog order={order} open={chatOpen} onOpenChange={setChatOpen} />
+      <CustomerChatDialog customer={order.customer} thread={{ kind: 'order', id: order.id }} open={chatOpen} onOpenChange={setChatOpen} />
     </form>
   )
 }

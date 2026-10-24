@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Check, ChevronDown, CircleX, Info, List, ListFilter, Search, ShoppingBag } from 'lucide-react'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
-import { useOrderFilterOptions, useUpcomingDays, type OrdersLayout } from '@/components/orders/useOrders'
+import { useOrderFilterOptions, useRangeDays, useUpcomingDays, type OrdersLayout } from '@/components/orders/useOrders'
 import { cn } from '@/lib/cn'
 import type { FilterOption, OrderFilters, OrdersView, RecentRange, UpcomingDay } from '@/types/orders'
 
@@ -255,22 +255,39 @@ export function UpcomingDays({ filters, selected, onSelect, onDefault }: Upcomin
   }
   if (days.length === 0) return null
 
+  return <DayCards label="Upcoming days" days={days} active={active} activeRef={selectedRef} onSelect={onSelect} />
+}
+
+/** A row of day cards: weekday, date, "#orders $total". */
+function DayCards({
+  label,
+  days,
+  active,
+  activeRef,
+  onSelect,
+}: {
+  label: string
+  days: UpcomingDay[]
+  active: string | null | undefined
+  activeRef?: Ref<HTMLButtonElement>
+  onSelect: (day: string) => void
+}) {
   return (
     <div className="rounded bg-surface p-2.5">
-      <div className="flex snap-x gap-2.5 overflow-x-auto pb-2" role="listbox" aria-label="Upcoming days">
-        {days.map((day: UpcomingDay) => {
+      <div className="flex snap-x gap-2.5 overflow-x-auto pb-2" role="listbox" aria-label={label}>
+        {days.map((day) => {
           const date = parseDay(day.date)
           const isActive = day.date === active
           return (
             <button
               key={day.date}
-              ref={isActive ? selectedRef : undefined}
+              ref={isActive ? activeRef : undefined}
               type="button"
               role="option"
               aria-selected={isActive}
               onClick={() => onSelect(day.date)}
               className={cn(
-                'flex w-[100px] shrink-0 snap-start flex-col items-center rounded border px-2 py-2 transition-colors duration-150',
+                'flex min-w-[100px] shrink-0 snap-start flex-col items-center rounded border px-2 py-2 transition-colors duration-150',
                 isActive ? 'border-accent bg-accent-tint' : 'border-border active:bg-black/5 lg:hover:border-text-faint',
               )}
             >
@@ -288,17 +305,55 @@ export function UpcomingDays({ filters, selected, onSelect, onDefault }: Upcomin
   )
 }
 
+interface RangeDaysProps {
+  from: string
+  to: string
+  filters: OrderFilters
+  /** The day the list is narrowed to, if any. */
+  selected: string | undefined
+  /** A day to narrow the list to; null shows the whole range again. */
+  onSelect: (day: string | null) => void
+}
+
+/** Date Range tab: the days in the range with their order count and total. A card narrows the list to that day (again: whole range). */
+export function RangeDays({ from, to, filters, selected, onSelect }: RangeDaysProps) {
+  const { data, isPending, isError, refetch } = useRangeDays(from, to, filters)
+  if (isPending) {
+    return (
+      <div className="flex gap-2.5 overflow-hidden rounded bg-surface p-2.5" aria-busy="true" aria-label="Loading days">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-[88px] w-[100px] shrink-0 rounded" />
+        ))}
+      </div>
+    )
+  }
+  if (isError && !data) {
+    return (
+      <div role="alert" className="flex items-center justify-between rounded bg-surface p-4 text-sm text-text-muted">
+        Couldn't load the days in this range.
+        <button type="button" onClick={() => refetch()} className="min-h-11 px-3 font-medium text-accent underline underline-offset-4">
+          Retry
+        </button>
+      </div>
+    )
+  }
+  if (data.days.length === 0) return null
+  return <DayCards label="Days in range" days={data.days} active={selected} onSelect={(d) => onSelect(d === selected ? null : d)} />
+}
+
 // ───────────────────────── Date range form ─────────────────────────
 
 interface DateRangeFormProps {
   from?: string
   to?: string
   onSearch: (from: string, to: string) => void
+  /** What's being searched, for the button's label ("orders", "quotes"). */
+  noun?: string
 }
 
 const MAX_RANGE_DAYS = 366
 
-export function DateRangeForm({ from, to, onSearch }: DateRangeFormProps) {
+export function DateRangeForm({ from, to, onSearch, noun = 'orders' }: DateRangeFormProps) {
   const [values, setValues] = useState({ from: from ?? '', to: to ?? '' })
   const [fieldErrors, setErrors] = useState<Record<string, string>>({})
 
@@ -348,7 +403,7 @@ export function DateRangeForm({ from, to, onSearch }: DateRangeFormProps) {
       {field('to', 'To Date')}
       <button
         type="submit"
-        aria-label="Search orders in this date range"
+        aria-label={`Search ${noun} in this date range`}
         className="flex h-14 items-center justify-center gap-2 rounded bg-accent px-5 text-white shadow-md transition-colors duration-150 active:bg-accent-hover sm:ml-1 lg:hover:bg-accent-hover"
       >
         <Search size={20} />

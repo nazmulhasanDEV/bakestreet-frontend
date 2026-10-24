@@ -5,6 +5,7 @@ import {
   InfoBanner,
   LayoutToggle,
   OrdersTabs,
+  RangeDays,
   RangeSelect,
   UpcomingDays,
 } from '@/components/orders/OrderControls'
@@ -48,15 +49,17 @@ export function Orders() {
     banner = <InfoBanner>Canceled orders with due date &gt; 30 days ago</InfoBanner>
     controls = <FilterChips filters={filters} keys={['type', 'fulfillment', 'store']} onChange={setFilter} />
   } else {
-    params = from && to ? { view, from, to, ...filters } : null
+    const rangeFilters = { ...filters, status: [] }
+    // A day card narrows the list to that day.
+    const day = from && to && date && date >= from && date <= to ? date : undefined
+    params = from && to ? { view, from: day ?? from, to: day ?? to, ...rangeFilters } : null
     banner = <InfoBanner>Orders due within the specified date range</InfoBanner>
     controls = (
-      <DateRangeForm
-        key={`${from}-${to}`}
-        from={from}
-        to={to}
-        onSearch={(f, t) => update({ from: f, to: t })}
-      />
+      <>
+        <DateRangeForm key={`${from}-${to}`} from={from} to={to} onSearch={(f, t) => update({ from: f, to: t, date: null })} />
+        <FilterChips filters={filters} keys={['type', 'fulfillment', 'store']} onChange={setFilter} />
+        {from && to ? <RangeDays from={from} to={to} filters={rangeFilters} selected={day} onSelect={(d) => update({ date: d })} /> : null}
+      </>
     )
   }
 

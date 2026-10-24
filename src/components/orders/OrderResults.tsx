@@ -8,17 +8,18 @@ import { OrderProgressDialog } from '@/components/orders/OrderProgressDialog'
 import { OrderRow } from '@/components/orders/OrderRow'
 import { PrintOrderFlow } from '@/components/orders/PrintOrderFlow'
 import { useOrdersList, type OrdersLayout } from '@/components/orders/useOrders'
+import { NoResults } from '@/components/ui/NoResults'
 import { cn } from '@/lib/cn'
 import { ApiError } from '@/services/http'
 import type { ListOrdersParams, Order, OrdersView } from '@/types/orders'
 
 export function NothingFound({ hint = true }: { hint?: boolean }) {
   return (
-    <div className="flex flex-col items-center rounded border border-border bg-bg px-6 py-8 text-center">
-      <img src="/images/empty-search.svg" alt="" className="h-52 w-auto" />
-      <p className="mt-2 text-lg text-text">Nothing found</p>
-      {hint ? <p className="mt-1 text-[15px] text-text-muted">Please change your search criteria &amp; try again.</p> : null}
-    </div>
+    <NoResults
+      className="rounded border border-border bg-bg"
+      title="Nothing found"
+      hint={hint ? 'Please change your search criteria & try again.' : undefined}
+    />
   )
 }
 
@@ -98,7 +99,7 @@ export function OrderResults({ query, view, layout, showCount }: OrderResultsPro
       ) : null}
 
       {layout === 'cards' ? (
-        <div className="grid gap-4 2xl:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,37rem),1fr))] gap-4">
           {orders.map((order) => (
             <OrderCard key={order.id} order={order} view={view} {...handlers(order)} />
           ))}
