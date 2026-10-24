@@ -38,7 +38,23 @@ export function formatAgo(iso: string, now = Date.now()): string {
   const hours = Math.round(minutes / 60)
   if (hours < 24) return hours === 1 ? 'an hour ago' : `${hours} hours ago`
   const days = Math.round(hours / 24)
-  return days === 1 ? 'a day ago' : `${days} days ago`
+  if (days < 26) return days === 1 ? 'a day ago' : `${days} days ago`
+  if (days < 46) return 'a month ago'
+  const months = Math.round(days / 30.4)
+  if (months < 11) return `${months} months ago`
+  const years = Math.max(1, Math.round(days / 365))
+  return years === 1 ? 'a year ago' : `${years} years ago`
+}
+
+/** "in 4 hours", "in 3 days" (a time still to come; "in a moment" when it's about now). */
+export function formatIn(iso: string, now = Date.now()): string {
+  const minutes = Math.round((new Date(iso).getTime() - now) / 60_000)
+  if (minutes < 1) return 'in a moment'
+  if (minutes < 60) return minutes === 1 ? 'in a minute' : `in ${minutes} minutes`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return hours === 1 ? 'in an hour' : `in ${hours} hours`
+  const days = Math.round(hours / 24)
+  return days === 1 ? 'in a day' : `in ${days} days`
 }
 
 export type PrintState = 'never' | 'current' | 'stale'

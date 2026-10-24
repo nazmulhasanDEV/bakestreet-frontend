@@ -1,3 +1,4 @@
+import type { QuoteRequest } from '@/types/quotes'
 import type { Cents } from '@/types/domain'
 import type { Order } from '@/types/orders'
 
@@ -38,15 +39,8 @@ export interface CustomerOrdersResponse {
   nextCursor: string | null
 }
 
-export interface Quote {
-  id: string
-  number: number
-  createdAt: string
-  total: Cents
-}
-
-// GET /api/customers/:id/quotes — quotes aren't built yet, so this is always empty for now.
+// GET /api/customers/:id/quotes — the customer's quote requests, soonest event first
 export interface CustomerQuotesResponse {
-  items: Quote[]
+  items: QuoteRequest[]
   total: number
 }

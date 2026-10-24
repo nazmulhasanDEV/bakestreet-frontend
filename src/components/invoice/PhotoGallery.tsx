@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Printer, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
 export interface GalleryImage {
@@ -15,9 +15,13 @@ interface PhotoGalleryProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   images: GalleryImage[]
-  onRemove: (id: string) => void
+  onRemove?: (id: string) => void
   /** null when no more photos can be added. */
-  onAddPhotos: (() => void) | null
+  onAddPhotos?: (() => void) | null
+  /** Shows a print button in the header (quote photos). */
+  onPrint?: () => void
+  /** "download / remove" under each photo (off for a customer's quote photos). */
+  showLinks?: boolean
 }
 
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/svg+xml': 'svg', 'image/webp': 'webp' }
@@ -35,7 +39,7 @@ const link = 'rounded px-1 text-sm text-white underline underline-offset-2 trans
 const iconButton = 'flex size-11 items-center justify-center rounded-full text-white transition-colors duration-150 active:bg-white/20 lg:hover:bg-white/10'
 
 /** Full-screen, dark photo viewer for a cart line: every picture, or one at a time. */
-export function PhotoGallery({ open, onOpenChange, images, onRemove, onAddPhotos }: PhotoGalleryProps) {
+export function PhotoGallery({ open, onOpenChange, images, onRemove, onAddPhotos = null, onPrint, showLinks = true }: PhotoGalleryProps) {
   // Which photo is open on its own; null shows them all.
   const [focused, setFocused] = useState<number | null>(null)
   const current = focused === null ? null : images[focused]
@@ -53,18 +57,19 @@ export function PhotoGallery({ open, onOpenChange, images, onRemove, onAddPhotos
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, focused, images.length])
 
-  const actions = (image: GalleryImage) => (
-    <div className="mt-2 flex justify-center gap-4">
-      <a href={image.url} download={fileName(image)} className={link}>
-        download
-      </a>
-      {image.removable ? (
-        <button type="button" onClick={() => onRemove(image.id)} className={link}>
-          remove
-        </button>
-      ) : null}
-    </div>
-  )
+  const actions = (image: GalleryImage) =>
+    showLinks ? (
+      <div className="mt-2 flex justify-center gap-4">
+        <a href={image.url} download={fileName(image)} className={link}>
+          download
+        </a>
+        {image.removable && onRemove ? (
+          <button type="button" onClick={() => onRemove(image.id)} className={link}>
+            remove
+          </button>
+        ) : null}
+      </div>
+    ) : null
 
   return (
     <Dialog.Root
@@ -86,7 +91,7 @@ export function PhotoGallery({ open, onOpenChange, images, onRemove, onAddPhotos
           }}
           className="fixed inset-0 z-[60] flex flex-col bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white outline-none"
         >
-          <header className="grid h-16 shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-2 md:px-3">
+          <header className={cn('grid h-16 shrink-0 items-center gap-2 px-2 md:px-3', onPrint ? 'grid-cols-[5.5rem_1fr_5.5rem]' : 'grid-cols-[2.75rem_1fr_2.75rem]')}>
             <button
               type="button"
               onClick={() => (focused === null ? onOpenChange(false) : setFocused(null))}
@@ -109,9 +114,16 @@ export function PhotoGallery({ open, onOpenChange, images, onRemove, onAddPhotos
                 </button>
               ) : null}
             </div>
-            <Dialog.Close aria-label="Close" className={iconButton}>
-              <X size={24} />
-            </Dialog.Close>
+            <div className="flex justify-end">
+              {onPrint ? (
+                <button type="button" onClick={onPrint} aria-label="Print photos" className={iconButton}>
+                  <Printer size={24} />
+                </button>
+              ) : null}
+              <Dialog.Close aria-label="Close" className={iconButton}>
+                <X size={24} />
+              </Dialog.Close>
+            </div>
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-3 pb-6">

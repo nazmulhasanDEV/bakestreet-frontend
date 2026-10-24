@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, House, Image as ImageIcon, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CategoryVariantBadges, VariantBadge } from '@/components/dev/VariantBadge'
+import { NoResults } from '@/components/ui/NoResults'
 import { FullScreenLayer } from '@/components/ui/FullScreenLayer'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useCatalogCategories, useCatalogItems } from '@/components/invoice/useCatalog'
@@ -67,7 +68,7 @@ function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded bg-surface px-6 py-12 text-center text-[15px] text-text-muted">{children}</p>
+  return <NoResults className="rounded bg-surface" title="Nothing found" hint={children} />
 }
 
 /** Search as you type, but only ask the server once typing pauses. */

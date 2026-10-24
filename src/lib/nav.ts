@@ -25,7 +25,7 @@ export interface NavItem {
 /** Sidebar groups, in order. A divider separates each group. */
 export const navGroups: NavItem[][] = [
   [
-    { label: 'Quotes', icon: Banknote },
+    { label: 'Quotes', icon: Banknote, to: '/quotes' },
     { label: 'Orders', icon: ShoppingBag, to: '/orders' },
   ],
   [{ label: 'Catalog', icon: ShoppingCart, to: '/catalog' }],

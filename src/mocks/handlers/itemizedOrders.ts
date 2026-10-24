@@ -214,7 +214,7 @@ export const itemizedOrderHandlers = [
     const customer = resolveCustomer(c)
     const number = Math.max(0, ...db.orders.map((o) => o.number)) + 1
     const at = (hour: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).toISOString()
-    const payment: OrderPayment = { id: `pay_${crypto.randomUUID()}`, method: p.method, amount: total, paidAt: now.toISOString() }
+    const payment: OrderPayment = { id: `pay_${crypto.randomUUID()}`, method: p.method, amount: total, paidAt: now.toISOString(), takenBy: getDb().user.name }
     const order: Order = {
       id: `ord_${number}`,
       number,

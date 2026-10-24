@@ -4,7 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { FileText, Loader2, Paperclip, Phone, SendHorizontal, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { useOrderMessages, useSendOrderMessage } from '@/components/orders/useOrders'
+import { useSendThreadMessage, useThreadMessages, type ChatThread } from '@/components/orders/useOrders'
 import { cn } from '@/lib/cn'
 import { formatClock } from '@/lib/time'
 import { ApiError } from '@/services/http'
@@ -12,8 +12,8 @@ import {
   ORDER_MESSAGE_ATTACHMENT_MAX_BYTES,
   ORDER_MESSAGE_ATTACHMENT_TYPES,
   ORDER_MESSAGE_MAX_LENGTH,
+  type ChatMessage,
   type Order,
-  type OrderMessage,
   type OrderMessageAttachment,
 } from '@/types/orders'
 
@@ -29,7 +29,7 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-function Bubble({ message }: { message: OrderMessage }) {
+function Bubble({ message }: { message: ChatMessage }) {
   const mine = message.author === 'staff'
   return (
     <li className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
@@ -64,13 +64,13 @@ function Bubble({ message }: { message: OrderMessage }) {
   )
 }
 
-function Composer({ orderId }: { orderId: string }) {
+function Composer({ thread }: { thread: ChatThread }) {
   const [text, setText] = useState('')
   const [attachment, setAttachment] = useState<OrderMessageAttachment | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const send = useSendOrderMessage(orderId)
+  const send = useSendThreadMessage(thread)
   const canSend = (text.trim() !== '' || attachment !== null) && !send.isPending
 
   function submit(e?: FormEvent) {
@@ -174,14 +174,16 @@ function Composer({ orderId }: { orderId: string }) {
 }
 
 interface CustomerChatDialogProps {
-  order: Order
+  customer: Pick<Order['customer'], 'name' | 'phone'>
+  /** The order or quote the conversation is about. */
+  thread: ChatThread
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-/** Chat with the order's customer. Full-screen on phones, a modal on md+. */
-export function CustomerChatDialog({ order, open, onOpenChange }: CustomerChatDialogProps) {
-  const { data, isPending, isError, refetch, isRefetching } = useOrderMessages(order.id, open)
+/** Chat with the customer about an order or a quote. Full-screen on phones, a modal on md+. */
+export function CustomerChatDialog({ customer, thread, open, onOpenChange }: CustomerChatDialogProps) {
+  const { data, isPending, isError, refetch, isRefetching } = useThreadMessages(thread, open)
   const scrollRef = useRef<HTMLDivElement>(null)
   const count = data?.messages.length ?? 0
 
@@ -206,8 +208,8 @@ export function CustomerChatDialog({ order, open, onOpenChange }: CustomerChatDi
             <span className="flex size-8 items-center justify-center rounded-full bg-text-faint text-surface" aria-hidden>
               <UserRound size={20} className="fill-surface" />
             </span>
-            <Dialog.Title className="min-w-0 flex-1 truncate text-base font-semibold text-text">{order.customer.name}</Dialog.Title>
-            <a href={`tel:${order.customer.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${order.customer.name}`} className={headerButton}>
+            <Dialog.Title className="min-w-0 flex-1 truncate text-base font-semibold text-text">{customer.name}</Dialog.Title>
+            <a href={`tel:${customer.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${customer.name}`} className={headerButton}>
               <Phone size={20} className="fill-text" />
             </a>
             <Dialog.Close aria-label="Close chat" className={headerButton}>
@@ -234,13 +236,13 @@ export function CustomerChatDialog({ order, open, onOpenChange }: CustomerChatDi
                 </div>
               ) : (
                 <>
-                  {/* Marks which order this conversation is about. */}
+                  {/* Marks which order or quote this conversation is about. */}
                   <Link
-                    to={`/orders/${order.id}`}
+                    to={`/${thread.kind === 'order' ? 'orders' : 'quotes'}/${thread.id}`}
                     onClick={() => onOpenChange(false)}
                     className="mx-auto flex h-11 items-center rounded-full bg-accent px-4 lg:h-9 text-xs font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover lg:hover:bg-accent-hover"
                   >
-                    View order
+                    View {thread.kind}
                   </Link>
                   {data.messages.length > 0 ? (
                     <ol className="space-y-3" aria-label="Messages" aria-live="polite">
@@ -254,7 +256,7 @@ export function CustomerChatDialog({ order, open, onOpenChange }: CustomerChatDi
             </div>
           </div>
 
-          <Composer orderId={order.id} />
+          <Composer thread={thread} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

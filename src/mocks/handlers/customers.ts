@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { allQuotes } from '@/mocks/handlers/quotes'
 import { getDb, save } from '@/mocks/db'
 import { allOrders } from '@/mocks/handlers/orders'
 import { storedPhone } from '@/mocks/phone'
@@ -115,6 +116,9 @@ export const customerHandlers = [
     const failure = await simulateNetwork()
     if (failure) return failure
     if (!findCustomer(params.id)) return notFound()
-    return HttpResponse.json<CustomerQuotesResponse>({ items: [], total: 0 })
+    const items = allQuotes()
+      .filter((q) => q.customer.id === params.id)
+      .sort((a, b) => a.eventDate.localeCompare(b.eventDate))
+    return HttpResponse.json<CustomerQuotesResponse>({ items, total: items.length })
   }),
 ]

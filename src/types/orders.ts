@@ -68,6 +68,31 @@ export interface OrderPayment {
   method: PaymentMethod
   amount: Cents
   paidAt: string
+  /** Who took it: the staff member at the counter, or the customer for online orders. */
+  takenBy: string
+}
+
+export type RefundReason = 'mistake' | 'change' | 'delay' | 'other'
+
+export const REFUND_REASONS: { value: RefundReason; label: string }[] = [
+  { value: 'mistake', label: 'Mistake - order incorrectly made' },
+  { value: 'change', label: 'Change - items changed or removed' },
+  { value: 'delay', label: 'Delay - order not fulfilled on time' },
+  { value: 'other', label: 'Other' },
+]
+
+/** What can still be refunded: everything paid (tips included) less earlier refunds. */
+export const refundableAmount = (order: Pick<Order, 'payments' | 'refunds'>): Cents =>
+  order.payments.reduce((s, p) => s + p.amount, 0) - (order.refunds ?? []).reduce((s, r) => s + r.amount, 0)
+
+export interface OrderRefund {
+  id: string
+  amount: Cents
+  reason: RefundReason
+  note: string
+  refundedAt: string
+  /** Staff member who issued it. */
+  refundedBy: string
 }
 
 export interface Order {
@@ -97,6 +122,8 @@ export interface Order {
   payments: OrderPayment[]
   /** Sum of payments, excluding tip. */
   amountPaid: Cents
+  /** Money given back (Payment Details → refund). Missing on orders saved before refunds existed. */
+  refunds?: OrderRefund[]
   completedSteps: number
   createdAt: string
   updatedAt: string
@@ -117,6 +144,7 @@ export type OrderEventKind =
   | 'canceled'
   | 'receipt'
   | 'fulfillment'
+  | 'refund'
 
 export interface OrderEvent {
   id: string
@@ -126,6 +154,31 @@ export interface OrderEvent {
   at: string
   /** Who did it: a staff name, or "Customer" / "System". */
   actor: string
+}
+
+// POST /api/orders/:id/refunds → 201 { order }   (only on completed orders; up to what's been paid and not yet refunded)
+export interface RefundOrderRequest {
+  amount: Cents
+  reason: RefundReason
+  note: string
+}
+
+// GET /api/orders/:id/transfers → card payments paid out to the bakery's bank (cash and other payments aren't transferred)
+export interface OrderTransfer {
+  paymentId: string
+  /** "Terminal Payment" (card at the counter) or "Online Payment". */
+  label: string
+  /** The payment, tip included. */
+  amount: Cents
+  /** Processing fee kept back. */
+  fee: Cents
+  /** amount − fee: what goes to the bank. */
+  net: Cents
+  initiatedAt: string
+}
+
+export interface OrderTransfersResponse {
+  transfers: OrderTransfer[]
 }
 
 // GET /api/orders/:id
@@ -204,6 +257,9 @@ export interface OrderMessage {
   attachment: OrderMessageAttachment | null
   createdAt: string
 }
+
+/** A chat message as the chat box shows it (about an order or a quote). */
+export type ChatMessage = Omit<OrderMessage, 'orderId'>
 
 export const ORDER_MESSAGE_MAX_LENGTH = 1000
 export const ORDER_MESSAGE_ATTACHMENT_MAX_BYTES = 1024 * 1024
@@ -289,6 +345,8 @@ export interface UpcomingDay {
   total: Cents
 }
 
+// GET /api/orders/upcoming-days?type=&fulfillment=&store=
+// GET /api/orders/range-days?from=&to=&type=&fulfillment=&store=   (Date Range tab; only days with orders)
 export interface UpcomingDaysResponse {
   days: UpcomingDay[]
 }

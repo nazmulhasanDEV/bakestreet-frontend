@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Loader2, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { NoResults } from '@/components/ui/NoResults'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { TagCombobox } from '@/components/invoice/TagCombobox'
 import { UploadPhotosDialog } from '@/components/invoice/UploadPhotosDialog'
@@ -155,9 +156,12 @@ function LibraryBody({ max, onAttach }: Pick<PhotoLibraryDialogProps, 'max' | 'o
             </Button>
           </div>
         ) : !photos.isPending && list.length === 0 ? (
-          <p className="mt-6 text-center text-sm text-text-muted">
-            {tag ? `No photos tagged “${tag}”. Try another tag, or upload a new photo.` : 'No photos yet. Upload the first one.'}
-          </p>
+          <NoResults
+            compact
+            className="mt-2"
+            title="No photos found"
+            hint={tag ? `No photos tagged “${tag}”. Try another tag, or upload a new photo.` : 'No photos yet. Upload the first one.'}
+          />
         ) : null}
 
         {photos.hasNextPage ? (

@@ -14,7 +14,6 @@ import type {
   ListOrdersResponse,
   Order,
   OrderDetailResponse,
-  OrderMessagesResponse,
   SendOrderMessageRequest,
   UpdateFulfillmentRequest,
   OrderFilters,
@@ -22,15 +21,20 @@ import type {
   PrintLayout,
   ReceiptChannel,
   RecentRange,
+  RefundOrderRequest,
 } from '@/types/orders'
+import type { ChatMessage } from '@/types/orders'
+import { quoteService } from '@/services/quoteService'
 
 export const orderKeys = {
   all: ['orders'] as const,
   list: (params: ListOrdersParams) => ['orders', 'list', params] as const,
   filterOptions: ['orders', 'filter-options'] as const,
   upcomingDays: (filters: OrderFilters) => ['orders', 'upcoming-days', filters] as const,
+  rangeDays: (from: string, to: string, filters: OrderFilters) => ['orders', 'range-days', from, to, filters] as const,
   printing: ['settings', 'printing'] as const,
   detail: (id: string) => ['orders', 'detail', id] as const,
+  transfers: (id: string) => ['orders', 'transfers', id] as const,
   storePolicy: ['settings', 'store-policy'] as const,
 }
 
@@ -104,6 +108,10 @@ export function useUpcomingDays(filters: OrderFilters) {
   return useQuery({ queryKey: orderKeys.upcomingDays(filters), queryFn: () => orderService.upcomingDays(filters) })
 }
 
+export function useRangeDays(from: string, to: string, filters: OrderFilters) {
+  return useQuery({ queryKey: orderKeys.rangeDays(from, to, filters), queryFn: () => orderService.rangeDays(from, to, filters) })
+}
+
 export function usePrintingSettings() {
   return useQuery({ queryKey: orderKeys.printing, queryFn: orderService.printingSettings, staleTime: 5 * 60_000 })
 }
@@ -162,28 +170,41 @@ export function useOrder(id: string) {
   return useQuery({ queryKey: orderKeys.detail(id), queryFn: () => orderService.get(id) })
 }
 
+/** Fetched when the Transfers dialog opens. */
+export function useOrderTransfers(id: string, enabled: boolean) {
+  return useQuery({ queryKey: orderKeys.transfers(id), queryFn: () => orderService.transfers(id), enabled })
+}
+
 export function useStorePolicy(enabled: boolean) {
   return useQuery({ queryKey: orderKeys.storePolicy, queryFn: orderService.storePolicy, enabled, staleTime: Infinity })
 }
 
 /** The order's customer chat; polls while the chat is open. */
-export function useOrderMessages(orderId: string, open: boolean) {
+/** What a customer chat is about. */
+export interface ChatThread {
+  kind: 'order' | 'quote'
+  id: string
+}
+
+const threadKey = (t: ChatThread) => [t.kind === 'order' ? 'orders' : 'quotes', 'messages', t.id] as const
+
+/** The chat with the customer about an order or a quote; checks for new messages while open. */
+export function useThreadMessages(thread: ChatThread, open: boolean) {
   return useQuery({
-    queryKey: ['orders', 'messages', orderId],
-    queryFn: () => orderService.messages(orderId),
+    queryKey: threadKey(thread),
+    queryFn: (): Promise<{ messages: ChatMessage[] }> => (thread.kind === 'order' ? orderService.messages(thread.id) : quoteService.messages(thread.id)),
     enabled: open,
     refetchInterval: open ? 5000 : false,
   })
 }
 
-export function useSendOrderMessage(orderId: string) {
+export function useSendThreadMessage(thread: ChatThread) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: SendOrderMessageRequest) => orderService.sendMessage(orderId, input),
+    mutationFn: (input: SendOrderMessageRequest): Promise<{ message: ChatMessage }> =>
+      thread.kind === 'order' ? orderService.sendMessage(thread.id, input) : quoteService.sendMessage(thread.id, input),
     onSuccess: ({ message }) =>
-      queryClient.setQueryData<OrderMessagesResponse>(['orders', 'messages', orderId], (data) =>
-        data ? { messages: [...data.messages, message] } : { messages: [message] },
-      ),
+      queryClient.setQueryData<{ messages: ChatMessage[] }>(threadKey(thread), (data) => (data ? { messages: [...data.messages, message] } : { messages: [message] })),
   })
 }
 
@@ -233,6 +254,18 @@ export function useUpdateFulfillment(orderId: string) {
 }
 
 /** Canceling moves the order between tabs and changes today's numbers, so refresh broadly. */
+export function useRefundOrder(orderId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: RefundOrderRequest) => orderService.refund(orderId, body),
+    onSuccess: ({ order }) => {
+      patchOrder(queryClient, orderId, () => order)
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+}
+
 export function useCancelOrder(orderId: string) {
   const queryClient = useQueryClient()
   return useMutation({

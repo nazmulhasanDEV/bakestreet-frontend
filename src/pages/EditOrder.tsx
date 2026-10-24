@@ -436,7 +436,7 @@ function EditForm({ order }: { order: Order }) {
       >
         <p className="px-6 py-6 text-[15px] text-text-muted">Your changes to this order haven't been saved.</p>
       </ResponsiveDialog>
-      <CustomerChatDialog order={order} open={chatOpen} onOpenChange={setChatOpen} />
+      <CustomerChatDialog customer={order.customer} thread={{ kind: 'order', id: order.id }} open={chatOpen} onOpenChange={setChatOpen} />
     </form>
   )
 }

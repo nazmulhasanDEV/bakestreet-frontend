@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, EllipsisVertical, Image as I
 import { AddItemDialog, type ItemFormMode } from '@/components/catalog/AddItemDialog'
 import { FilterChip } from '@/components/catalog/FilterChip'
 import { Button } from '@/components/ui/Button'
+import { NoResults } from '@/components/ui/NoResults'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { cn } from '@/lib/cn'
@@ -337,17 +338,17 @@ export function Catalog() {
     )
   } else if (items.length === 0) {
     body = (
-      <div className="flex flex-col items-center px-6 py-14 text-center">
-        <p className="text-sm font-medium text-text">{anyFilter ? 'No items match these filters' : status === 'draft' ? 'No draft items' : 'No items yet'}</p>
-        <p className="mt-1 text-sm text-text-muted">
-          {anyFilter ? 'Try another name or remove a filter.' : status === 'draft' ? 'Items you haven’t published yet show up here.' : 'Items you add show up here.'}
-        </p>
-        {anyFilter ? (
-          <Button variant="secondary" className="mt-4" onClick={clearAll}>
-            Clear filters
-          </Button>
-        ) : null}
-      </div>
+      <NoResults
+        title={anyFilter ? 'No items match these filters' : status === 'draft' ? 'No draft items' : 'No items yet'}
+        hint={anyFilter ? 'Try another name or remove a filter.' : status === 'draft' ? 'Items you haven’t published yet show up here.' : 'Items you add show up here.'}
+        action={
+          anyFilter ? (
+            <Button variant="secondary" onClick={clearAll}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+      />
     )
   } else {
     body = (

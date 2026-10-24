@@ -7,9 +7,9 @@ import { ActionButton, iconButton, Section, Tip } from '@/components/ui/DetailSe
 import { Skeleton } from '@/components/ui/Skeleton'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { CopyButton } from '@/components/customers/CopyButton'
-import { useCustomer, useCustomerOrders, useCustomerQuotes, useUpdateCustomer } from '@/components/customers/useCustomers'
+import { CustomerOrders, CustomerQuotes } from '@/components/customers/CustomerLists'
+import { useCustomer, useUpdateCustomer } from '@/components/customers/useCustomers'
 import { initials } from '@/components/orders/format'
-import { NothingFound, OrderResults } from '@/components/orders/OrderResults'
 import { cn } from '@/lib/cn'
 import { ApiError } from '@/services/http'
 import { CUSTOMER_NOTES_MAX_LENGTH, type Customer } from '@/types/customers'
@@ -206,28 +206,6 @@ function Notes({ customer }: { customer: Customer }) {
       )}
     </Section>
   )
-}
-
-function CustomerOrders({ id }: { id: string }) {
-  const query = useCustomerOrders(id, true)
-  return <OrderResults query={query} view="recent" layout="cards" showCount={false} />
-}
-
-function CustomerQuotes({ id }: { id: string }) {
-  const { data, isPending, isError, refetch, isRefetching } = useCustomerQuotes(id, true)
-  if (isPending) return <Skeleton className="h-40 w-full rounded" aria-label="Loading quotes" />
-  if (isError && !data) {
-    return (
-      <div role="alert" className="flex flex-col items-center rounded bg-surface px-6 py-12 text-center">
-        <p className="text-sm font-medium text-text">Couldn't load quotes</p>
-        <Button variant="secondary" className="mt-4" onClick={() => refetch()} disabled={isRefetching}>
-          Try again
-        </Button>
-      </div>
-    )
-  }
-  // Quotes aren't designed yet, so there's never anything to list.
-  return <NothingFound hint={false} />
 }
 
 const createButton =

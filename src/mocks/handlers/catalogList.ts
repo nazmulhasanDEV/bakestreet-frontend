@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { STOREFRONT_URL } from '@/mocks/storefront'
 import { catalogCategories, catalogListing, createdItems, editedItems, findCatalogItem } from '@/mocks/catalogStore'
 import { CATALOG } from '@/mocks/data/catalog'
 import { builtInDescription } from '@/mocks/data/catalogList'
@@ -17,8 +18,6 @@ import {
   type EditableCatalogItemResponse,
 } from '@/types/catalog'
 
-// The online store's address. The real backend knows each bakery's own store link; this is a stand-in.
-const STORE_URL = 'https://shop.bakestreet.co'
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 const words = (s: string) => ` ${s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ')}`
@@ -74,7 +73,7 @@ export const catalogListHandlers = [
           description: item?.description ?? (item && !i.id.startsWith('itm_new_') ? builtInDescription(item) : ''),
           categories: i.categories.map((c) => c.name),
           price: i.priceMin,
-          url: i.channels.includes('online') ? `${STORE_URL}/items/${slug(i.name)}-${i.id}` : null,
+          url: i.channels.includes('online') ? `${STOREFRONT_URL}/items/${slug(i.name)}-${i.id}` : null,
           status: i.status,
         }
       }),

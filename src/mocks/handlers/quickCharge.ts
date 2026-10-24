@@ -148,7 +148,7 @@ export const quickChargeHandlers = [
     const dueStart = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), PICKUP_HOURS.open) : now
     const dueEnd = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), PICKUP_HOURS.close) : new Date(now.getTime() + 3_600_000)
     const payments: OrderPayment[] =
-      collected > 0 ? [{ id: `pay_${crypto.randomUUID()}`, method, amount: collected, paidAt: now.toISOString() }] : []
+      collected > 0 ? [{ id: `pay_${crypto.randomUUID()}`, method, amount: collected, paidAt: now.toISOString(), takenBy: getDb().user.name }] : []
 
     const order: Order = {
       id: `ord_${number}`,
