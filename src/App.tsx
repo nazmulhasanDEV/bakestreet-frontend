@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { RequireAuth } from '@/components/auth/RequireAuth'
 import { AppShell } from '@/components/layout/AppShell'
 import { CustomerProfile } from '@/pages/CustomerProfile'
 import { EditOrder } from '@/pages/EditOrder'
 import { Dashboard } from '@/pages/Dashboard'
+import { Login } from '@/pages/Login'
 import { OrderDetails } from '@/pages/OrderDetails'
 import { OrderTransactions } from '@/pages/OrderTransactions'
 import { QuoteDetails } from '@/pages/QuoteDetails'
@@ -20,7 +22,14 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AppShell />}>
+        <Route path="login" element={<Login />} />
+        <Route
+          element={
+            <RequireAuth>
+              <AppShell />
+            </RequireAuth>
+          }
+        >
           <Route index element={<Dashboard />} />
           <Route path="orders" element={<Orders />} />
           <Route path="orders/:id" element={<OrderDetails />} />

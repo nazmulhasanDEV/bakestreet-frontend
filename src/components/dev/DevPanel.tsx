@@ -3,6 +3,7 @@ import * as Popover from '@radix-ui/react-popover'
 import { useQueryClient } from '@tanstack/react-query'
 import { resetDb } from '@/mocks/db'
 import { getDevSettings, setDevSettings, type DevSettings } from '@/mocks/devSettings'
+import { MOCK_LOGIN } from '@/mocks/auth'
 import { AREAS, REAL_AREAS, usesRealApi } from '@/mocks/realApi'
 
 const toggles: { key: keyof DevSettings; label: string; hint: string }[] = [
@@ -97,6 +98,17 @@ export default function DevPanel() {
               {resetError}
             </p>
           ) : null}
+          <p className="mt-4 text-xs font-medium tracking-widest text-text-muted uppercase">Login</p>
+          <p className="mt-1 text-xs text-text-muted">
+            {REAL_AREAS.has('auth') ? (
+              <>A user from the backend (demo: owner@bakestreet.test, password = SEED_USER_PASSWORD in backend .env).</>
+            ) : (
+              <>
+                Mock login: <span className="font-medium text-text select-all">{MOCK_LOGIN.email}</span> /{' '}
+                <span className="font-medium text-text select-all">{MOCK_LOGIN.password}</span>
+              </>
+            )}
+          </p>
           <p className="mt-4 text-xs font-medium tracking-widest text-text-muted uppercase">Real backend</p>
           <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Areas on the real backend">
             {AREAS.map((area) => (

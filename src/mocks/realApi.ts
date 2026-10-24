@@ -7,19 +7,24 @@
  * Everything else stays mocked. Empty = all mocked.
  */
 
-export const AREAS = ['settings', 'customers', 'catalog', 'photos', 'orders', 'create', 'quotes'] as const
+export const AREAS = ['auth', 'settings', 'customers', 'catalog', 'photos', 'orders', 'create', 'quotes'] as const
 export type Area = (typeof AREAS)[number]
 
-export const REAL_AREAS: ReadonlySet<Area> = new Set(
-  (import.meta.env.VITE_REAL_API ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter((s): s is Area => (AREAS as readonly string[]).includes(s)),
-)
+const listed = (import.meta.env.VITE_REAL_API ?? '')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter((s): s is Area => (AREAS as readonly string[]).includes(s))
+
+/**
+ * Areas on the real backend. Login (`auth`) joins automatically whenever any area is real: FastAPI only
+ * answers signed-in requests, so the session cookie must come from FastAPI's own login.
+ */
+export const REAL_AREAS: ReadonlySet<Area> = new Set(listed.length ? (['auth', ...listed] as Area[]) : [])
 
 /** Which area an endpoint belongs to; null for ones that always stay mocked (support, notifications…). */
 export function areaOf(method: string, path: string): Area | null {
   const m = method.toUpperCase()
+  if (path.startsWith('/api/auth/') || path === '/api/me') return 'auth'
   if (path === '/api/stores' || path.startsWith('/api/settings/')) return 'settings'
   if (/^\/api\/customers\/[^/]+\/orders/.test(path)) return 'orders'
   if (/^\/api\/customers\/[^/]+\/quotes/.test(path)) return 'quotes'

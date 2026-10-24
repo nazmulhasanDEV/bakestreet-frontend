@@ -90,7 +90,7 @@ export function createSeed(now = new Date()): MockDb {
 
   return {
     version: DB_VERSION,
-    user: { id: 'usr_george', name: 'George Ibrahim', businessName: 'The Bakery House' },
+    user: { id: 'usr_george', name: 'George Ibrahim', businessName: 'Bakestreet', role: 'owner' },
     support: {
       conversations: [
         {
@@ -106,7 +106,7 @@ export function createSeed(now = new Date()): MockDb {
     customers,
     orders,
     orderEvents: {},
-    orderMessages: createOrderMessagesSeed(orders, 'The Bakery House'),
+    orderMessages: createOrderMessagesSeed(orders, 'Bakestreet'),
     printing: { receiptPrinterConfigured: false },
     messaging: { smsConfigured: false },
     payments: { cardReaderConfigured: false },

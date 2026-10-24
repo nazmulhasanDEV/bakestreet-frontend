@@ -1,6 +1,7 @@
 import { forwardRef, type RefObject } from 'react'
-import { CircleQuestionMark, Crown, Search } from 'lucide-react'
+import { CircleQuestionMark, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { AccountMenu } from '@/components/auth/AccountMenu'
 import { Logo } from '@/components/layout/Logo'
 import { NotificationsBell } from '@/components/notifications/NotificationsBell'
 
@@ -62,9 +63,7 @@ export const Topbar = forwardRef<HTMLInputElement, TopbarProps>(function Topbar(
 
       <NotificationsBell buttonClassName={iconButton} />
 
-      <button type="button" aria-label="Account" className={iconButton}>
-        <Crown size={24} strokeWidth={1.75} className="fill-gold text-gold" />
-      </button>
+      <AccountMenu buttonClassName={iconButton} />
       </div>
     </header>
   )
