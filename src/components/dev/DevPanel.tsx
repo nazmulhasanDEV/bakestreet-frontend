@@ -3,6 +3,7 @@ import * as Popover from '@radix-ui/react-popover'
 import { useQueryClient } from '@tanstack/react-query'
 import { resetDb } from '@/mocks/db'
 import { getDevSettings, setDevSettings, type DevSettings } from '@/mocks/devSettings'
+import { AREAS, REAL_AREAS, usesRealApi } from '@/mocks/realApi'
 
 const toggles: { key: keyof DevSettings; label: string; hint: string }[] = [
   { key: 'slowNetwork', label: 'Slow network', hint: '2.5–4s per request' },
@@ -16,6 +17,8 @@ export default function DevPanel() {
   const queryClient = useQueryClient()
   const [settings, setSettings] = useState(getDevSettings)
   const [resetDone, setResetDone] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [resetError, setResetError] = useState<string | null>(null)
 
   function update(key: keyof DevSettings, value: boolean) {
     const next = { ...settings, [key]: value }
@@ -24,8 +27,21 @@ export default function DevPanel() {
     void queryClient.invalidateQueries()
   }
 
-  function reset() {
+  async function reset() {
     resetDb()
+    setResetError(null)
+    // Areas on the real backend keep their data there; reset that too.
+    if (usesRealApi) {
+      setResetting(true)
+      try {
+        const response = await fetch('/api/dev/reset', { method: 'POST' })
+        if (!response.ok) throw new Error(String(response.status))
+      } catch {
+        setResetError("Mock data reset, but the backend couldn't be reset. Is it running?")
+      } finally {
+        setResetting(false)
+      }
+    }
     void queryClient.invalidateQueries()
     setResetDone(true)
     window.setTimeout(() => setResetDone(false), 2000)
@@ -71,10 +87,33 @@ export default function DevPanel() {
           <button
             type="button"
             onClick={reset}
-            className="mt-3 h-10 w-full rounded-lg border border-border text-sm font-medium text-text transition-colors duration-150 hover:bg-bg active:bg-black/5"
+            disabled={resetting}
+            className="mt-3 h-10 w-full rounded-lg border border-border text-sm font-medium text-text transition-colors duration-150 hover:bg-bg active:bg-black/5 disabled:opacity-60"
           >
-            {resetDone ? 'Demo data reset ✓' : 'Reset demo data'}
+            {resetting ? 'Resetting…' : resetDone ? 'Demo data reset ✓' : 'Reset demo data'}
           </button>
+          {resetError ? (
+            <p role="alert" className="mt-2 text-xs text-danger">
+              {resetError}
+            </p>
+          ) : null}
+          <p className="mt-4 text-xs font-medium tracking-widest text-text-muted uppercase">Real backend</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Areas on the real backend">
+            {AREAS.map((area) => (
+              <li
+                key={area}
+                className={
+                  REAL_AREAS.has(area)
+                    ? 'rounded-full bg-success-tint px-2 py-0.5 text-xs font-medium text-success'
+                    : 'rounded-full bg-border-subtle px-2 py-0.5 text-xs text-text-muted'
+                }
+              >
+                {area}
+                <span className="sr-only">{REAL_AREAS.has(area) ? ' (real)' : ' (mocked)'}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-text-muted">Set with VITE_REAL_API. Green areas use FastAPI; the toggles above only affect mocks.</p>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

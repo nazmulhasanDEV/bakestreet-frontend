@@ -1,0 +1,35 @@
+/**
+ * Moving to the real backend one area at a time.
+ *
+ * `VITE_REAL_API` lists the areas the FastAPI backend serves, e.g. `VITE_REAL_API=catalog,quotes`.
+ * Mock handlers for those areas are switched off, so their requests pass through to `/api`, which the
+ * Vite dev server proxies to the backend (`VITE_API_PROXY_TARGET`, default http://localhost:8000).
+ * Everything else stays mocked. Empty = all mocked.
+ */
+
+export const AREAS = ['settings', 'customers', 'catalog', 'photos', 'orders', 'create', 'quotes'] as const
+export type Area = (typeof AREAS)[number]
+
+export const REAL_AREAS: ReadonlySet<Area> = new Set(
+  (import.meta.env.VITE_REAL_API ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is Area => (AREAS as readonly string[]).includes(s)),
+)
+
+/** Which area an endpoint belongs to; null for ones that always stay mocked (support, notifications…). */
+export function areaOf(method: string, path: string): Area | null {
+  const m = method.toUpperCase()
+  if (path === '/api/stores' || path.startsWith('/api/settings/')) return 'settings'
+  if (/^\/api\/customers\/[^/]+\/orders/.test(path)) return 'orders'
+  if (/^\/api\/customers\/[^/]+\/quotes/.test(path)) return 'quotes'
+  if (path.startsWith('/api/customers')) return 'customers'
+  if (path.startsWith('/api/catalog') || path === '/api/dev/catalog-variants') return 'catalog'
+  if (path.startsWith('/api/photos')) return 'photos'
+  if ((m === 'POST' && path === '/api/orders') || path.startsWith('/api/quick-charges')) return 'create'
+  if (path.startsWith('/api/orders')) return 'orders'
+  if (path.startsWith('/api/quotes')) return 'quotes'
+  return null
+}
+
+export const usesRealApi = REAL_AREAS.size > 0
