@@ -1,13 +1,14 @@
 /**
  * Moving to the real backend one area at a time.
  *
- * `VITE_REAL_API` lists the areas the FastAPI backend serves, e.g. `VITE_REAL_API=catalog,quotes`.
+ * `VITE_REAL_API` lists the areas the FastAPI backend serves, e.g. `VITE_REAL_API=picker,quotes`.
  * Mock handlers for those areas are switched off, so their requests pass through to `/api`, which the
  * Vite dev server proxies to the backend (`VITE_API_PROXY_TARGET`, default http://localhost:8000).
  * Everything else stays mocked. Empty = all mocked.
  */
 
-export const AREAS = ['auth', 'settings', 'customers', 'catalog', 'photos', 'orders', 'create', 'quotes'] as const
+/** `picker`: "+ Standard item" / "+ Custom item" on Create. `catalog`: the Catalog page (list, filters, export, Add / Edit item). */
+export const AREAS = ['auth', 'settings', 'customers', 'picker', 'catalog', 'photos', 'orders', 'create', 'quotes'] as const
 export type Area = (typeof AREAS)[number]
 
 const listed = (import.meta.env.VITE_REAL_API ?? '')
@@ -29,7 +30,10 @@ export function areaOf(method: string, path: string): Area | null {
   if (/^\/api\/customers\/[^/]+\/orders/.test(path)) return 'orders'
   if (/^\/api\/customers\/[^/]+\/quotes/.test(path)) return 'quotes'
   if (path.startsWith('/api/customers')) return 'customers'
-  if (path.startsWith('/api/catalog') || path === '/api/dev/catalog-variants') return 'catalog'
+  if (path === '/api/dev/catalog-variants') return 'picker'
+  if (path.startsWith('/api/catalog/list') || path === '/api/catalog/export' || path.endsWith('/edit')) return 'catalog'
+  if (path.startsWith('/api/catalog/items') && m !== 'GET') return 'catalog'
+  if (path.startsWith('/api/catalog')) return 'picker'
   if (path.startsWith('/api/photos')) return 'photos'
   if ((m === 'POST' && path === '/api/orders') || path.startsWith('/api/quick-charges')) return 'create'
   if (path.startsWith('/api/orders')) return 'orders'
