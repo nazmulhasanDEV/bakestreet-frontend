@@ -1,10 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
-import { createPhotoLibrarySeed } from '@/mocks/data/photos'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import { PHOTO_MAX_SENT_BYTES, PHOTO_TYPES, PHOTOS_PAGE_SIZE, type LibraryPhoto, type PhotosResponse, type PhotoTagsResponse, type PhotoUploadRequest, type PhotoUploadResponse } from '@/types/photos'
-
-const SAMPLES = createPhotoLibrarySeed()
 
 function uploads(): LibraryPhoto[] {
   const db = getDb()
@@ -12,8 +9,8 @@ function uploads(): LibraryPhoto[] {
   return db.photoUploads
 }
 
-/** Newest first: uploads, then the sample library. */
-const library = () => [...uploads(), ...SAMPLES]
+/** The bakery's own uploads, newest first (the library starts empty). */
+const library = () => uploads()
 
 export const findLibraryPhoto = (id: string) => library().find((p) => p.id === id)
 
@@ -67,5 +64,21 @@ export const photoHandlers = [
       throw error
     }
     return HttpResponse.json<PhotoUploadResponse>({ photo }, { status: 201 })
+  }),
+
+  http.delete('/api/photos/:id', async ({ params }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    const photos = uploads()
+    const at = photos.findIndex((p) => p.id === params.id)
+    if (at < 0) return errorResponse(404, 'This photo was already removed.')
+    const [removed] = photos.splice(at, 1)
+    try {
+      save()
+    } catch (error) {
+      photos.splice(at, 0, removed!)
+      throw error
+    }
+    return new HttpResponse(null, { status: 204 })
   }),
 ]

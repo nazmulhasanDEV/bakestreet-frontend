@@ -23,13 +23,13 @@ const FIELD_ALIASES: Record<string, string> = { 'Dietary-options-': 'Dietary Opt
 const CAKE_EXTRAS = ['Frosting', 'Color Scheme', 'Decoration', 'Decorations', 'Decoration Option', 'Ruffles/shell Border Color', 'Inscription Color', 'Sprinkles Choice', 'Topping', 'Ribbon', 'Custom Item']
 const CATEGORY_EXTRAS: Record<string, string[]> = {
   Graduation: ['Cap & Diploma Kit'],
-  Misc: ['Add-on'],
+  misc: ['Add-on'],
   Cupcakes: ['Sprinkles Choice', 'Topping'],
-  'Everyday Cupcakes': ['Frosting'],
+  'everyday cupcakes': ['Frosting'],
   Drinks: ['Size'],
   'Sports Cake': ['Photo'],
   Salads: ['Notes'],
-  'Custom Cakes': ['Custom Item', 'Notes'],
+  'custom cakes': ['Custom Item', 'Notes'],
   'Tasting Box': ['Size'],
 }
 
@@ -44,7 +44,7 @@ function extraFields(category: string, h: number): string[] {
   return extras
 }
 
-const LONG_LEAD = new Set(['Cakes', 'Speciality Cakes', 'Custom Cakes', 'Sheet Cakes', 'Sports Cake', 'Graduation', 'Tube Cakes', 'Cheesecakes', 'Strawberry Shortcake'])
+const LONG_LEAD = new Set(['Cakes', 'Speciality Cakes', 'custom cakes', 'Sheet Cakes', 'Sports Cake', 'Graduation', 'Tube Cakes', 'Cheesecakes', 'Strawberry Shortcake'])
 const HOLIDAY_BLACKOUT = new Set(['Pies', 'Bars', 'Breakfast', 'Cupcakes', 'Thanksgiving', 'Desserts', 'Fruit Tarts'])
 const SEASONAL = new Set(['Pies', 'Bars', 'Breakfast', 'Cookies', 'Brownies', 'Crisp', 'Mini Desserts', 'Desserts'])
 
@@ -115,19 +115,19 @@ const DESCRIPTIONS: Record<string, string> = {
   Cookies: 'Big, soft-centered cookies baked in small batches throughout the day.',
   Crisp: 'Warm fruit baked under a brown-sugar oat crumble. Serves 6 to 8.',
   Cupcakes: 'Fluffy cupcakes topped with a generous swirl of buttercream.',
-  'Custom Cakes': 'Designed with you for your celebration. Share your theme and we will sketch the cake.',
+  'custom cakes': 'Designed with you for your celebration. Share your theme and we will sketch the cake.',
   Delete: 'No longer offered.',
   Desserts: 'Layered dessert cups with cake, cream and fruit, ready to grab and go.',
   Drinks: 'Freshly made to pair with your pastry.',
-  'Everyday Cupcakes': 'Our classic cupcakes, boxed and ready for pickup any day of the week.',
+  'everyday cupcakes': 'Our classic cupcakes, boxed and ready for pickup any day of the week.',
   Featured: "This season's baker's pick, made in limited batches.",
   'Fruit Tarts': 'Crisp pastry shell filled with vanilla custard and topped with fresh glazed fruit.',
   'Gluten Free': 'Made without gluten-containing ingredients in a shared kitchen.',
-  'Gluten Free/vegan': 'Free of gluten, dairy and eggs, without giving up any flavor.',
+  'Gluten Free/Vegan': 'Free of gluten, dairy and eggs, without giving up any flavor.',
   Graduation: 'Celebrate the graduate with a cake in their school colors. Add a name or a printed photo.',
   Halloween: 'Spooky treats for the Halloween season, decorated by hand.',
   'Mini Desserts': 'Two-bite desserts, perfect for dessert tables and sampling.',
-  Misc: 'Add this to your order for the finishing touch.',
+  misc: 'Add this to your order for the finishing touch.',
   Pies: 'Flaky all-butter crust with a generous filling, baked fresh to order.',
   'Pound Loaves': 'Rich, tender pound cake baked in a loaf. Slices beautifully for sharing.',
   Salads: 'Made fresh daily with crisp greens and house dressing.',

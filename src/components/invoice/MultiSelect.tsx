@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CircleX, X } from 'lucide-react'
+import { CircleX, Loader2, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
 interface MultiSelectProps {
@@ -9,13 +9,20 @@ interface MultiSelectProps {
   onChange: (value: string[]) => void
   max?: number
   loading?: boolean
+  /** Shown in the empty box while it has focus, e.g. "Search or add a category". */
+  placeholder?: string
+  /** Offer "+ Add “typed text”" when nothing matches it exactly; the parent creates it and adds it to `value`. */
+  onCreate?: (name: string) => void
+  /** The text being created (shown as "Adding…" until the parent adds it). */
+  creating?: string | null
 }
 
 /**
  * Pick several values from a list ("Tags"): typing narrows the list, picks become chips (⊗ removes one,
- * ✕ on the right clears them all). Keyboard: ↑ ↓ Enter, Backspace removes the last chip, Escape closes the list.
+ * ✕ on the right clears them all). With `onCreate`, text that matches nothing exactly can be added as a new
+ * option. Keyboard: ↑ ↓ Enter, Backspace removes the last chip, Escape closes the list.
  */
-export function MultiSelect({ label, options, value, onChange, max = 10, loading }: MultiSelectProps) {
+export function MultiSelect({ label, options, value, onChange, max = 10, loading, placeholder, onCreate, creating }: MultiSelectProps) {
   const id = useId()
   const listId = `${id}-list`
   const inputRef = useRef<HTMLInputElement>(null)
@@ -30,6 +37,11 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
   const shown = q ? [...available.filter((o) => o.toLowerCase().startsWith(q)), ...available.filter((o) => !o.toLowerCase().startsWith(q) && o.toLowerCase().includes(q))] : available
   const full = value.length >= max
   const floated = focused || value.length > 0 || Boolean(text)
+  const typed = text.trim().replace(/\s+/g, ' ')
+  const exists = options.some((o) => o.toLowerCase() === typed.toLowerCase())
+  const canCreate = Boolean(onCreate) && Boolean(typed) && !exists && !full && !creating
+  // The "+ Add" row comes last, after the matches.
+  const rows = shown.length + (canCreate ? 1 : 0)
 
   useEffect(() => {
     if (open) listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -38,6 +50,13 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
   function pick(option: string) {
     if (full) return
     onChange([...value, option])
+    setText('')
+    setActive(0)
+  }
+
+  function create() {
+    if (!canCreate) return
+    onCreate!(typed)
     setText('')
     setActive(0)
   }
@@ -77,7 +96,8 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
           aria-expanded={open}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={open && shown[active] ? `${id}-opt-${active}` : undefined}
+          aria-activedescendant={open && active < rows ? `${id}-opt-${active}` : undefined}
+          placeholder={focused && value.length === 0 ? placeholder : undefined}
           value={text}
           disabled={loading && options.length === 0}
           onChange={(e) => {
@@ -98,13 +118,14 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
             if (e.key === 'ArrowDown') {
               e.preventDefault()
               setOpen(true)
-              setActive((i) => Math.min(shown.length - 1, i + 1))
+              setActive((i) => Math.min(rows - 1, i + 1))
             } else if (e.key === 'ArrowUp') {
               e.preventDefault()
               setActive((i) => Math.max(0, i - 1))
             } else if (e.key === 'Enter') {
               e.preventDefault()
               if (open && shown[active]) pick(shown[active]!)
+              else if (open && active === shown.length) create()
             } else if (e.key === 'Backspace' && !text && value.length) {
               onChange(value.slice(0, -1))
             } else if (e.key === 'Escape' && open) {
@@ -113,7 +134,7 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
               setOpen(false)
             }
           }}
-          className="h-9 min-w-24 flex-1 bg-transparent text-base text-text outline-none"
+          className="h-9 min-w-24 flex-1 bg-transparent text-base text-text outline-none placeholder:text-text-faint"
         />
       </div>
       <label
@@ -154,8 +175,10 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
             <li className="px-4 py-2 text-[15px] text-text-muted">Loading…</li>
           ) : full ? (
             <li className="px-4 py-2 text-[15px] text-text-muted">Up to {max} {label.toLowerCase()}.</li>
-          ) : shown.length === 0 ? (
-            <li className="px-4 py-2 text-[15px] text-text-muted">{available.length ? 'No matches' : `All ${label.toLowerCase()} added`}</li>
+          ) : shown.length === 0 && !canCreate && !creating ? (
+            <li className="px-4 py-2 text-[15px] text-text-muted">
+              {typed && value.some((v) => v.toLowerCase() === typed.toLowerCase()) ? `“${typed}” is already added` : available.length ? 'No matches' : `All ${label.toLowerCase()} added`}
+            </li>
           ) : (
             shown.map((o, i) => (
               <li
@@ -175,6 +198,31 @@ export function MultiSelect({ label, options, value, onChange, max = 10, loading
               </li>
             ))
           )}
+          {canCreate ? (
+            <li
+              id={`${id}-opt-${shown.length}`}
+              data-index={shown.length}
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                create()
+              }}
+              onMouseMove={() => active !== shown.length && setActive(shown.length)}
+              className={cn(
+                'flex min-h-11 cursor-pointer items-center gap-2 px-4 text-[15px] font-medium text-accent lg:min-h-9',
+                shown.length > 0 && 'border-t border-border-subtle',
+                active === shown.length && 'bg-black/5',
+              )}
+            >
+              <Plus size={16} aria-hidden />
+              <span className="min-w-0 truncate">Add “{typed}”</span>
+            </li>
+          ) : creating ? (
+            <li role="status" className="flex min-h-11 items-center gap-2 px-4 text-[15px] text-text-muted lg:min-h-9">
+              <Loader2 size={16} className="animate-spin" aria-hidden /> Adding “{creating}”…
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

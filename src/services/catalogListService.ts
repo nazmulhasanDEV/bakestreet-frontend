@@ -1,5 +1,5 @@
 import { apiRequest } from '@/services/http'
-import type { CatalogExportResponse, CatalogListFiltersResponse, CatalogListQuery, CatalogListResponse, CreateCatalogItemRequest, CreateCatalogItemResponse, EditableCatalogItemResponse } from '@/types/catalog'
+import type { CatalogSizesResponse, CreateSizeRequest, CreateSizeResponse, CreateCategoryRequest, CreateCategoryResponse, CatalogExportResponse, CatalogListFiltersResponse, CatalogListQuery, CatalogListResponse, CreateCatalogItemRequest, CreateCatalogItemResponse, EditableCatalogItemResponse } from '@/types/catalog'
 
 function search(query: CatalogListQuery, extra: Record<string, string> = {}) {
   const s = new URLSearchParams({ status: query.status, ...extra })
@@ -16,9 +16,18 @@ export const catalogListService = {
   /** Every matching item with its export columns, for the Excel download. */
   export: (query: CatalogListQuery) => apiRequest<CatalogExportResponse>(`/catalog/export?${search(query)}`),
   create: (input: CreateCatalogItemRequest) => apiRequest<CreateCatalogItemResponse>('/catalog/items', { method: 'POST', body: JSON.stringify(input) }),
-  /** An item as the Add Item form fills it in, for Edit and Duplicate. */
+  /** ⋮ → Duplicate: adds a copy at once, titled "… (Copy)". */
+  duplicate: (id: string) => apiRequest<CreateCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }),
+  /** An item as the Add Item form fills it in, for Edit. */
   editable: (id: string) => apiRequest<EditableCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}/edit`),
   update: (id: string, input: CreateCatalogItemRequest) =>
     apiRequest<CreateCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
   filters: () => apiRequest<CatalogListFiltersResponse>('/catalog/list/filters'),
+  /** Variant Details → Size: the standard sizes plus the user's own. */
+  sizes: () => apiRequest<CatalogSizesResponse>('/catalog/sizes'),
+  /** A size of the user's own (only they see it). Sizes typed in and saved with an item are kept the same way. */
+  createSize: (name: string) => apiRequest<CreateSizeResponse>('/catalog/sizes', { method: 'POST', body: JSON.stringify({ name } satisfies CreateSizeRequest) }),
+
+  createCategory: (name: string) =>
+    apiRequest<CreateCategoryResponse>('/catalog/categories', { method: 'POST', body: JSON.stringify({ name } satisfies CreateCategoryRequest) }),
 }

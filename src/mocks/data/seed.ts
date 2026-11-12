@@ -59,6 +59,10 @@ export interface MockDb {
   /** Items added from Catalog → Add Item (the built-in catalog ships in code). Optional for older saved databases. */
   catalogCreated?: { item: CatalogItem; listing: CatalogListItem; input?: CreateCatalogItemRequest }[]
   /** Built-in items changed with ⋮ → Edit, by id: they replace the built-in version. */
+  /** Categories added from Add Item's Category box, with who added them (the built-in ones ship in code). Older ones have no userId: everyone's. */
+  catalogCategoriesCreated?: { id: string; name: string; userId?: string }[]
+  /** Sizes added in Variant Details, with who added them: only that user sees them (the standard list ships in code). */
+  catalogSizesCreated?: { name: string; userId: string }[]
   catalogEdited?: Record<string, { item: CatalogItem; listing: CatalogListItem; input: CreateCatalogItemRequest }>
   /** Quote requests (seeded on first use). Optional for older saved databases. */
   quotes?: QuoteRequest[]

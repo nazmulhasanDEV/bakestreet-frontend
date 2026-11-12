@@ -31,8 +31,9 @@ export function areaOf(method: string, path: string): Area | null {
   if (/^\/api\/customers\/[^/]+\/quotes/.test(path)) return 'quotes'
   if (path.startsWith('/api/customers')) return 'customers'
   if (path === '/api/dev/catalog-variants') return 'picker'
-  if (path.startsWith('/api/catalog/list') || path === '/api/catalog/export' || path.endsWith('/edit')) return 'catalog'
-  if (path.startsWith('/api/catalog/items') && m !== 'GET') return 'catalog'
+  if (path.startsWith('/api/catalog/list') || path === '/api/catalog/export' || path === '/api/catalog/sizes' || path.endsWith('/edit')) return 'catalog'
+  // Changes (Add / Edit item, new category) come from the Catalog page.
+  if (path.startsWith('/api/catalog') && m !== 'GET') return 'catalog'
   if (path.startsWith('/api/catalog')) return 'picker'
   if (path.startsWith('/api/photos')) return 'photos'
   if ((m === 'POST' && path === '/api/orders') || path.startsWith('/api/quick-charges')) return 'create'
