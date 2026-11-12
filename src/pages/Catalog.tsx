@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Copy, Download, EllipsisVertical, Image as ImageIcon, ListFilter, Loader2, Pencil, Search, X } from 'lucide-react'
 import { AddItemDialog, type ItemFormMode } from '@/components/catalog/AddItemDialog'
 import { FilterChip } from '@/components/catalog/FilterChip'
@@ -13,7 +13,6 @@ import { cn } from '@/lib/cn'
 import { downloadBlob, toXlsx } from '@/lib/xlsx'
 import { formatMoney } from '@/lib/money'
 import { catalogListService } from '@/services/catalogListService'
-import { ApiError } from '@/services/http'
 import type { CatalogItemStatus, CatalogListItem, CatalogListQuery, SalesChannel } from '@/types/catalog'
 
 const shortDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
@@ -184,33 +183,12 @@ export function Catalog() {
     setSelected(new Set())
   }
 
-  /** The Add Item modal: new, or ⋮ → Edit. */
+  /** The Add Item modal: new, ⋮ → Edit or ⋮ → Duplicate (a copy to check before saving). */
   const [form, setForm] = useState<ItemFormMode | null>(null)
   const [saved, setSaved] = useState<{ item: CatalogListItem; edited: boolean } | null>(null)
-  const queryClient = useQueryClient()
-  // ⋮ → Duplicate adds the copy at once ("… (Copy)") and shows it, like a newly added item.
-  const duplicate = useMutation({
-    mutationFn: (item: CatalogListItem) => catalogListService.duplicate(item.id),
-    onMutate: () => setSaved(null),
-    onSuccess: ({ item }) => {
-      for (const k of [['catalog-list'], ['catalog'], ['dev']]) void queryClient.invalidateQueries({ queryKey: k })
-      showSaved(item, false)
-    },
-  })
-
-  /** After a save: a note, and a new item (or copy) is shown in its tab, found by name; an edit stays put. */
+  /** After a save: just a note. The list refreshes in place; the search, filters and tab stay as they are. */
   function showSaved(item: CatalogListItem, edited: boolean) {
     setSaved({ item, edited })
-    if (edited) return
-    setSearchText(item.name)
-    appliedQ.current = item.name
-    update((n) => {
-      for (const { key } of FILTER_KEYS) n.delete(key)
-      n.set('q', item.name)
-      n.delete('page')
-      if (item.status === 'draft') n.set('tab', 'draft')
-      else n.delete('tab')
-    })
   }
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -437,7 +415,7 @@ export function Catalog() {
                   <Channels channels={item.channels} />
                 </td>
                 <td className="py-4 pr-4 align-middle">
-                  <ActionMenu name={item.name} onDuplicate={() => duplicate.mutate(item)} onEdit={() => setForm({ kind: 'edit', id: item.id })} />
+                  <ActionMenu name={item.name} onDuplicate={() => setForm({ kind: 'duplicate', id: item.id })} onEdit={() => setForm({ kind: 'edit', id: item.id })} />
                 </td>
               </tr>
             ))}
@@ -477,7 +455,7 @@ export function Catalog() {
                 </div>
               </div>
               <div className="-mr-2 shrink-0">
-                <ActionMenu name={item.name} onDuplicate={() => duplicate.mutate(item)} onEdit={() => setForm({ kind: 'edit', id: item.id })} />
+                <ActionMenu name={item.name} onDuplicate={() => setForm({ kind: 'duplicate', id: item.id })} onEdit={() => setForm({ kind: 'edit', id: item.id })} />
               </div>
             </li>
           ))}
@@ -496,34 +474,15 @@ export function Catalog() {
           </div>
           <button
             type="button"
-            onClick={() => setForm({ kind: 'add' })}
+            // From the Draft tab, a new item starts as a draft ("Item is available!" off).
+            onClick={() => setForm({ kind: 'add', draft: status === 'draft' })}
             className="flex h-11 shrink-0 items-center rounded bg-accent px-4 text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 active:bg-accent-hover lg:h-12 lg:hover:bg-accent-hover"
           >
             Add item
           </button>
         </header>
 
-        {duplicate.isPending ? (
-          <p role="status" className="flex min-h-11 items-center gap-2 rounded bg-info-tint px-4 py-2 text-sm text-text">
-            <Loader2 size={16} className="animate-spin text-text-muted" aria-hidden />
-            Duplicating <strong className="font-medium">{duplicate.variables.name}</strong>…
-          </p>
-        ) : duplicate.isError ? (
-          <p role="alert" className="flex items-center justify-between gap-3 rounded bg-danger-tint px-4 py-2 text-sm text-danger">
-            <span>
-              Couldn&apos;t duplicate <strong className="font-medium">{duplicate.variables?.name}</strong>.{' '}
-              {duplicate.error instanceof ApiError ? duplicate.error.message : 'Please try again.'}
-            </span>
-            <button
-              type="button"
-              onClick={() => duplicate.reset()}
-              aria-label="Dismiss"
-              className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-danger transition-colors duration-150 active:bg-black/10 lg:size-8 lg:hover:bg-black/5"
-            >
-              <X size={16} />
-            </button>
-          </p>
-        ) : saved ? (
+        {saved ? (
           <p role="status" className="flex items-center justify-between gap-3 rounded bg-success-tint px-4 py-2 text-sm text-text">
             <span>
               <strong className="font-medium">{saved.item.name}</strong>{' '}

@@ -16,9 +16,10 @@ export const catalogListService = {
   /** Every matching item with its export columns, for the Excel download. */
   export: (query: CatalogListQuery) => apiRequest<CatalogExportResponse>(`/catalog/export?${search(query)}`),
   create: (input: CreateCatalogItemRequest) => apiRequest<CreateCatalogItemResponse>('/catalog/items', { method: 'POST', body: JSON.stringify(input) }),
-  /** ⋮ → Duplicate: adds a copy at once, titled "… (Copy)". */
-  duplicate: (id: string) => apiRequest<CreateCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }),
-  /** An item as the Add Item form fills it in, for Edit. */
+  /** ⋮ → Duplicate → Save: adds the copy as the form has it (keeping the original's categories and CUSTOM tiles). */
+  duplicate: (id: string, input: CreateCatalogItemRequest) =>
+    apiRequest<CreateCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}/duplicate`, { method: 'POST', body: JSON.stringify(input) }),
+  /** An item as the Add Item form fills it in, for Edit and Duplicate. */
   editable: (id: string) => apiRequest<EditableCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}/edit`),
   update: (id: string, input: CreateCatalogItemRequest) =>
     apiRequest<CreateCatalogItemResponse>(`/catalog/items/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),

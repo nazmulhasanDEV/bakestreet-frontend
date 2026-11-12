@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { STOREFRONT_URL } from '@/mocks/storefront'
 import { catalogCategories, catalogListing, myCategories, catalogSizes, createdCategories, createdItems, createdSizes, editedItems, findCatalogItem, rememberSizes, takenSize } from '@/mocks/catalogStore'
 import { CATALOG } from '@/mocks/data/catalog'
+import { STANDARD_FIELDS } from '@/mocks/data/fields'
 import { builtInDescription } from '@/mocks/data/catalogList'
 import { getDb, save, StorageFullError } from '@/mocks/db'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
@@ -33,7 +34,8 @@ export const catalogListHandlers = [
     if (failure) return failure
     // Every category, even empty ones (Add Item can put the first item in them).
     const categories = new Map(myCategories().map((c) => [c.id, c.name]))
-    const fields = new Set<string>()
+    // The standard field names plus the ones on the items.
+    const fields = new Set<string>(STANDARD_FIELDS)
     for (const item of catalogListing()) {
       for (const f of item.fields) fields.add(f)
     }
@@ -165,32 +167,32 @@ export const catalogListHandlers = [
     return HttpResponse.json<CreateCatalogItemResponse>({ item: built.listing }, { status: 201 })
   }),
 
-  // ⋮ → Duplicate: a copy, added at once, titled "… (Copy)"; it keeps the item's categories and CUSTOM tiles.
-  http.post('/api/catalog/items/:id/duplicate', async ({ params }) => {
+  // ⋮ → Duplicate → Save: the copy as the form has it; it keeps the original's categories and CUSTOM tiles.
+  http.post('/api/catalog/items/:id/duplicate', async ({ params, request }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
     const original = findCatalogItem(String(params.id))
     const editable = editableInput(String(params.id))
     if (!original || !editable) return errorResponse(404, 'This item is no longer in the catalog.')
-    const photoIds = editable.photoIds.filter((pid) => findItemPhoto(pid) !== undefined)
-    const input: CreateCatalogItemRequest = { ...editable, photoIds, title: `${editable.title.trim()} (Copy)`.slice(0, 80) }
-    const problem = validateNewItem(input, editable.categoryIds)
-    if (problem) return errorResponse(400, problem.message, problem.field ? { [problem.field]: problem.message } : undefined)
+    const input = await readItem(request, editable.categoryIds)
+    if (input instanceof Response) return input
     const id = `itm_new_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
     const built = buildItem(id, input, original)
     const store = createdItems()
     store.push({ ...built, input })
+    const sizesAdded = rememberSizes(input.variants.map((v) => v.name.trim()))
     try {
       save()
     } catch (error) {
       store.pop()
+      createdSizes().splice(createdSizes().length - sizesAdded)
       if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
       throw error
     }
     return HttpResponse.json<CreateCatalogItemResponse>({ item: built.listing }, { status: 201 })
   }),
 
-  // Edit: the item as the Add Item form fills it in.
+  // Edit / Duplicate: the item as the Add Item form fills it in.
   http.get('/api/catalog/items/:id/edit', async ({ params }) => {
     const failure = await simulateNetwork()
     if (failure) return failure

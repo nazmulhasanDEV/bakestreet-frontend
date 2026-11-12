@@ -344,7 +344,8 @@ function BlackoutDateDialog({ taken, onClose, onSave }: { taken: string[]; onClo
 }
 
 /** What the modal is for: a new item, changing one (⋮ → Edit), or a copy of one (⋮ → Duplicate). */
-export type ItemFormMode = { kind: 'add' } | { kind: 'edit' | 'duplicate'; id: string }
+/** `draft`: Add Item from the Draft tab, where "Item is available!" starts off (it can still be turned on). */
+export type ItemFormMode = { kind: 'add'; draft?: boolean } | { kind: 'edit' | 'duplicate'; id: string }
 
 const HEADINGS: Record<ItemFormMode['kind'], string> = { add: 'Add Item', edit: 'Edit Item', duplicate: 'Duplicate Item' }
 
@@ -476,10 +477,9 @@ function AddItemForm({
   const id = useId()
   const queryClient = useQueryClient()
   const filters = useQuery({ queryKey: ['catalog-list', 'filters'], queryFn: catalogListService.filters, staleTime: 5 * 60_000 })
-  // The user's categories, plus (Edit) the item's own ones, even if another user added them. A copy (Duplicate)
-  // is a new item, so it only keeps the ones the user can pick.
+  // The user's categories, plus (Edit / Duplicate) the item's own ones, even if another user added them.
   const mine = filters.data?.categories ?? knownCategories ?? []
-  const extra = mode.kind === 'edit' ? (initial?.categories ?? []).filter((c) => !mine.some((m) => m.value === c.value)) : []
+  const extra = (initial?.categories ?? []).filter((c) => !mine.some((m) => m.value === c.value))
   const categories = extra.length ? [...mine, ...extra].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })) : mine
 
   // Edit / Duplicate start from the item; a copy gets "(Copy)" so the two are easy to tell apart.
@@ -492,7 +492,7 @@ function AddItemForm({
   const [variants, setVariants] = useState<VariantRow[]>(() => (initial?.variants ?? []).map((v) => ({ key: key(), name: v.name, price: centsText(v.price) })))
   const [fields, setFields] = useState<FieldDef[]>(() => (initial?.fields ?? []).map((f) => ({ ...f, key: key() })))
   const [fieldDialog, setFieldDialog] = useState<{ key: string | null } | null>(null)
-  const [available, setAvailable] = useState(initial?.available ?? true)
+  const [available, setAvailable] = useState(initial?.available ?? !(mode.kind === 'add' && mode.draft))
   const [pos, setPos] = useState(initial ? initial.channels.includes('pos') : true)
   const [online, setOnline] = useState(initial ? initial.channels.includes('online') : true)
   const [taxable, setTaxable] = useState(initial?.taxable ?? false)
@@ -523,7 +523,8 @@ function AddItemForm({
   })
 
   const create = useMutation({
-    mutationFn: (body: CreateCatalogItemRequest) => (mode.kind === 'edit' ? catalogListService.update(mode.id, body) : catalogListService.create(body)),
+    mutationFn: (body: CreateCatalogItemRequest) =>
+      mode.kind === 'edit' ? catalogListService.update(mode.id, body) : mode.kind === 'duplicate' ? catalogListService.duplicate(mode.id, body) : catalogListService.create(body),
     onSuccess: ({ item }) => {
       for (const k of [['catalog-list'], ['catalog'], ['dev']]) void queryClient.invalidateQueries({ queryKey: k })
       onSaved(item, editing)
