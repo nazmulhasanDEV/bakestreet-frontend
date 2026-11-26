@@ -505,8 +505,13 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
     onSave({ itemId: item.id, name: item.name, imageUrl: item.imageUrl, quantity: qty, options: options.filter((o): o is LineOption => o !== null), notes: trimmed, photos, ...(photoSurcharge ? { photoSurcharge } : {}), taxable })
   }
 
-  // With a Notes tab, the bottom button walks through it first ("Continue"), then saves.
+  // With a Notes tab, the bottom button walks through it first ("Continue"), then saves (phones too).
   const continuing = hasNotes && tab === 'options' && !removing
+  function primary() {
+    if (!continuing) return save()
+    setTab('notes')
+    document.getElementById('item-notes-top')?.scrollIntoView({ block: 'start' })
+  }
 
   const saveLabel = removing ? 'Remove' : formatMoney(total)
   const qtyInput = (id: string, className: string) => (
@@ -596,11 +601,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
 
             <button
               type="button"
-              onClick={() => {
-                if (!continuing) return save()
-                setTab('notes')
-                document.getElementById('item-notes-top')?.scrollIntoView({ block: 'start' })
-              }}
+              onClick={primary}
               disabled={continuing ? !complete : !valid}
               className="hidden h-11 w-full items-center justify-center rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 active:bg-accent-hover disabled:bg-border disabled:text-text-muted disabled:shadow-none md:flex lg:hover:enabled:bg-accent-hover"
             >
@@ -646,11 +647,11 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
         {qtyInput(qtyMobileId, 'shrink-0')}
         <button
           type="button"
-          onClick={save}
-          disabled={!valid}
+          onClick={primary}
+          disabled={continuing ? !complete : !valid}
           className="flex h-12 flex-1 items-center justify-center gap-2 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover disabled:bg-border disabled:text-text-muted disabled:shadow-none"
         >
-          {removing ? 'Remove' : <>Save · <span className="tabular">{formatMoney(total)}</span></>}
+          {removing ? 'Remove' : continuing ? 'Continue' : <>Save · <span className="tabular">{formatMoney(total)}</span></>}
         </button>
       </div>
     </>
