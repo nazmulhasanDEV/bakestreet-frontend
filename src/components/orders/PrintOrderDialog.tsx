@@ -102,7 +102,7 @@ export function PrintOrderDialog({ order, open, onOpenChange, onPrint }: PrintOr
           onClick={() => choice && choice !== 'packing_slip' && onPrint(choice)}
           className="h-11 w-full rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 active:bg-accent-hover disabled:bg-border-subtle disabled:text-text-faint disabled:shadow-none lg:hover:enabled:bg-accent-hover"
         >
-          Print
+          Open print preview
         </button>
       }
     >

@@ -1,6 +1,7 @@
+import type { DbStaff } from '@/mocks/data/staff'
 import type { CurrentUser } from '@/types/api'
 import { createNotificationsSeed } from '@/mocks/data/notifications'
-import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
+import { createCustomersSeed, createNewcomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
 import type { LibraryPhoto } from '@/types/photos'
@@ -68,11 +69,13 @@ export interface MockDb {
   quotes?: QuoteRequest[]
   /** Chat about a quote, per quote id (seeded on first use). */
   quoteMessages?: Record<string, QuoteMessage[]>
+  /** Settings → Staff (seeded on first use). */
+  staff?: DbStaff[]
   /** Local day (YYYY-MM-DD) the dates were last lined up with; on a later day they move forward by whole days. */
   datedOn?: string
 }
 
-export const DB_VERSION = 15
+export const DB_VERSION = 24
 
 export function greetingMessage(conversationId: string, createdAt: string): DbSupportMessage {
   return {
@@ -88,8 +91,10 @@ export function greetingMessage(conversationId: string, createdAt: string): DbSu
 }
 
 export function createSeed(now = new Date()): MockDb {
-  const customers = createCustomersSeed()
-  const orders = createOrdersSeed(customers, now)
+  const regulars = createCustomersSeed()
+  const newcomers = createNewcomersSeed()
+  const customers = [...regulars, ...newcomers]
+  const orders = createOrdersSeed(regulars, newcomers, now)
   const greetingAt = new Date(now.getTime() - 27 * 60_000).toISOString()
 
   return {

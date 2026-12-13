@@ -21,10 +21,21 @@
   --color-info-tint: #e4eef8;
   --color-success-tint: #e8f3ea;
 
+  /* The card companies' own colours, for their badges. */
+  --color-visa: #1a1f71;
+  --color-amex: #006fcf;
+  --color-mastercard-red: #eb001b;
+  --color-mastercard-yellow: #f79e1b;
+  --color-discover: #b34700;
+
   --color-bg: #f7f7f7;
   /* Background behind pages in edit mode (e.g. Edit Order). */
   --color-edit: #fbefe7;
   --color-surface: #ffffff;
+  /* A figure's tile inside a white card (reports). */
+  --color-tile: #f3f1f2;
+  /* The till-receipt look of Sales Summary. */
+  --color-receipt: #fffff8;
   --color-border: #e7e2d9;
   --color-border-subtle: #ececec;
 
@@ -68,7 +79,7 @@
   input[type='radio']:not(:disabled),
   input[type='file']:not(:disabled),
   [role='button']:not([aria-disabled='true']),
-  [role='menuitem']:not([data-disabled]),
+  [role^='menuitem']:not([data-disabled]),
   [role='tab']:not([aria-disabled='true']) {
     cursor: pointer;
   }
@@ -76,7 +87,7 @@
   button:disabled,
   select:disabled,
   [aria-disabled='true'],
-  [role='menuitem'][data-disabled] {
+  [role^='menuitem'][data-disabled] {
     cursor: not-allowed;
   }
 

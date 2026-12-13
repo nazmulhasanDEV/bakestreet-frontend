@@ -1,3 +1,5 @@
+import type { StaffRole } from '@/types/staff'
+
 /** Error body every endpoint returns on a non-2xx response. */
 export interface ApiErrorBody {
   message: string
@@ -5,7 +7,7 @@ export interface ApiErrorBody {
   fieldErrors?: Record<string, string>
 }
 
-export type UserRole = 'owner' | 'manager' | 'staff'
+export type UserRole = StaffRole
 
 // GET /api/me → the signed-in user (401 when logged out)
 export interface CurrentUser {
@@ -13,6 +15,8 @@ export interface CurrentUser {
   name: string
   /** The signed-in bakery's name, e.g. "Bakestreet". */
   businessName: string
+  /** The bakery's logo, printed on order slips. Missing or null: a default is used. */
+  logoUrl?: string | null
   role: UserRole
 }
 

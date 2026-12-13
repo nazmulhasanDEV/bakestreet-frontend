@@ -37,7 +37,7 @@ export function areaOf(method: string, path: string): Area | null {
   if (path.startsWith('/api/catalog')) return 'picker'
   if (path.startsWith('/api/photos')) return 'photos'
   if ((m === 'POST' && path === '/api/orders') || path.startsWith('/api/quick-charges')) return 'create'
-  if (path.startsWith('/api/orders')) return 'orders'
+  if (path.startsWith('/api/orders') || path.startsWith('/api/production') || path.startsWith('/api/reports')) return 'orders'
   if (path.startsWith('/api/quotes')) return 'quotes'
   return null
 }

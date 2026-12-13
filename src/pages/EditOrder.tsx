@@ -18,7 +18,7 @@ import { DELIVERY_FEE_MAX, DELIVERY_PROVIDERS, PICKUP_HOURS, type DeliveryProvid
 // ───────────────────────── Form state ─────────────────────────
 
 interface FulfillmentForm {
-  type: Fulfillment
+  type: Exclude<Fulfillment, 'to-go'>
   date: string
   startHour: number
   endHour: number
@@ -38,7 +38,7 @@ function formFromOrder(order: Order): FulfillmentForm {
   const start = new Date(order.dueStart)
   const d = order.delivery
   return {
-    type: order.fulfillment,
+    type: order.delivery ? 'delivery' : 'pickup',
     date: localDay(start),
     startHour: start.getHours(),
     endHour: new Date(order.dueEnd).getHours(),
@@ -470,10 +470,10 @@ export function EditOrder() {
         </div>
       </div>
     )
-  } else if (data.order.status === 'canceled') {
+  } else if (data.order.status === 'canceled' || data.order.fulfillment === 'to-go') {
     content = (
       <div role="alert" className="flex flex-col items-center rounded bg-surface px-6 py-14 text-center">
-        <p className="text-base font-medium text-text">Canceled orders can't be edited</p>
+        <p className="text-base font-medium text-text">{data.order.status === 'canceled' ? 'Canceled' : 'Togo'} orders can't be edited</p>
         <Link to={`/orders/${data.order.id}`} className="mt-4 inline-flex h-10 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white lg:hover:bg-accent-hover">
           Back to order
         </Link>

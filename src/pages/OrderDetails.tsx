@@ -12,11 +12,12 @@ import {
   Printer,
   UserRound,
 } from 'lucide-react'
+import { PageFooter } from '@/components/layout/PageFooter'
 import { Button } from '@/components/ui/Button'
 import { ActionButton, iconButton, Section, Tip } from '@/components/ui/DetailSection'
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { formatAgo, formatDueWindow, formatLongDateTime, fulfillmentPlace } from '@/components/orders/format'
+import { FULFILLMENT_LABELS, formatAgo, formatDueWindow, formatLongDateTime, fulfillmentPlace } from '@/components/orders/format'
 import { CustomerChatDialog } from '@/components/orders/CustomerChatDialog'
 import { OrderItemLine } from '@/components/orders/OrderItemLine'
 import { DetailedReceiptDialog } from '@/components/orders/DetailedReceiptDialog'
@@ -34,7 +35,6 @@ import {
 } from '@/components/orders/useOrders'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
-import { APP_NAME } from '@/lib/nav'
 import { ApiError } from '@/services/http'
 import { DELIVERY_PROVIDERS, ORDER_INSTRUCTIONS_MAX_LENGTH, PROGRESS_STEPS, type Order, type OrderEvent } from '@/types/orders'
 
@@ -161,6 +161,12 @@ function PaymentSection({ order }: { order: Order }) {
             <dt className="text-text-muted">Items subtotal ({order.items.length})</dt>
             <dd className="text-text tabular">{formatMoney(subtotal)}</dd>
           </div>
+          {order.discount ? (
+            <div className="flex justify-between">
+              <dt className="text-text-muted">Discount</dt>
+              <dd className="text-text tabular">({formatMoney(order.discount)})</dd>
+            </div>
+          ) : null}
           {order.tax > 0 ? (
             <div className="flex justify-between">
               <dt className="text-text-muted">Sales tax</dt>
@@ -225,7 +231,7 @@ function ProductionSection({ order, onProgress, onPrint }: { order: Order; onPro
       title="Production"
       actions={
         <>
-          {order.status === 'canceled' ? null : (
+          {order.status === 'canceled' || order.fulfillment === 'to-go' ? null : (
             <Tip label={`Order progress: ${order.completedSteps} of ${PROGRESS_STEPS.length}`}>
               <button
                 type="button"
@@ -239,7 +245,7 @@ function ProductionSection({ order, onProgress, onPrint }: { order: Order; onPro
               </button>
             </Tip>
           )}
-          <ActionButton label="Print order" icon={<Printer size={18} />} onClick={onPrint} />
+          {order.fulfillment === 'to-go' ? null : <ActionButton label="Print order" icon={<Printer size={18} />} onClick={onPrint} />}
           <ActionButton label="Edit instructions" icon={<Pencil size={16} />} onClick={startEditing} />
         </>
       }
@@ -313,7 +319,8 @@ function ReceiptActions({ order }: { order: Order }) {
         <button
           type="button"
           onClick={() => send.mutate('email')}
-          disabled={send.isPending}
+          disabled={send.isPending || !order.customer.email}
+          title={order.customer.email ? undefined : 'This customer has no email address'}
           className={cn(channelButton, 'border border-border text-text-muted active:bg-black/5 disabled:opacity-60 lg:hover:bg-bg lg:hover:text-text')}
         >
           {send.isPending && send.variables === 'email' ? <Loader2 size={16} className="animate-spin" /> : null}
@@ -323,7 +330,7 @@ function ReceiptActions({ order }: { order: Order }) {
           <button
             type="button"
             onClick={() => send.mutate('text')}
-            disabled={send.isPending}
+            disabled={send.isPending || !order.customer.phone}
             className={cn(channelButton, 'border border-border text-text-muted active:bg-black/5 disabled:opacity-60 lg:hover:bg-bg lg:hover:text-text')}
           >
             {send.isPending && send.variables === 'text' ? <Loader2 size={16} className="animate-spin" /> : null}
@@ -505,7 +512,7 @@ export function OrderDetails() {
         ) : null}
         <header>
           <h1 className="text-[clamp(1.375rem,1.2rem+0.8vw,1.75rem)] leading-tight font-bold text-text">
-            <span className="capitalize">{order.fulfillment}</span> Order • {titleDate.format(new Date(order.dueStart)).replace(',', '')}
+            {FULFILLMENT_LABELS[order.fulfillment]} Order • {titleDate.format(new Date(order.dueStart)).replace(',', '')}
           </h1>
           <p className="mt-1 text-sm text-text-muted">
             Manage all aspects of this order, including communication with customer, payments, add-ons, order updates &amp; more..
@@ -522,21 +529,28 @@ export function OrderDetails() {
             <Section
               title="Customer"
               actions={
-                <Tip label="Customer profile">
-                  <Link to={`/customers/${order.customer.id}`} aria-label={`Open ${order.customer.name}'s profile`} className={iconButton}>
-                    <UserRound size={18} />
-                  </Link>
-                </Tip>
+                // A walk-in has no profile.
+                order.customer.id ? (
+                  <Tip label="Customer profile">
+                    <Link to={`/customers/${order.customer.id}`} aria-label={`Open ${order.customer.name}'s profile`} className={iconButton}>
+                      <UserRound size={18} />
+                    </Link>
+                  </Tip>
+                ) : null
               }
             >
               <div className="px-4 py-3">
                 <p className="text-base font-semibold text-text">{order.customer.name}</p>
-                <a href={`tel:${order.customer.phone.replace(/[^\d+]/g, '')}`} className="block py-3 text-sm text-text lg:py-0 lg:hover:underline">
-                  {order.customer.phone}
-                </a>
-                <a href={`mailto:${order.customer.email}`} className="block py-3 text-sm text-info lg:py-0 lg:hover:underline">
-                  {order.customer.email}
-                </a>
+                {order.customer.phone ? (
+                  <a href={`tel:${order.customer.phone.replace(/[^\d+]/g, '')}`} className="block py-3 text-sm text-text lg:py-0 lg:hover:underline">
+                    {order.customer.phone}
+                  </a>
+                ) : null}
+                {order.customer.email ? (
+                  <a href={`mailto:${order.customer.email}`} className="block py-3 text-sm text-info lg:py-0 lg:hover:underline">
+                    {order.customer.email}
+                  </a>
+                ) : null}
               </div>
             </Section>
 
@@ -544,8 +558,10 @@ export function OrderDetails() {
               title="Order Details"
               actions={
                 <>
-                  <ActionButton label="Message the customer" icon={<MessageSquareMore size={18} />} onClick={() => setChatOpen(true)} />
-                  {order.status === 'canceled' ? null : (
+                  {order.customer.phone || order.customer.email ? (
+                    <ActionButton label="Message the customer" icon={<MessageSquareMore size={18} />} onClick={() => setChatOpen(true)} />
+                  ) : null}
+                  {order.status === 'canceled' || order.fulfillment === 'to-go' ? null : (
                 <Tip label="Edit order">
                   <Link to={`/orders/${order.id}/edit`} aria-label="Edit order" className={iconButton}>
                     <Pencil size={16} />
@@ -561,7 +577,7 @@ export function OrderDetails() {
                 ))}
               </ul>
               <dl className="border-t border-border-subtle py-2">
-                <Row label={`${order.fulfillment} address`}>
+                <Row label={order.fulfillment === 'to-go' ? 'Store' : `${order.fulfillment} address`}>
                   {fulfillmentPlace(order).line1}
                   {fulfillmentPlace(order).line2 ? (
                     <>
@@ -578,7 +594,7 @@ export function OrderDetails() {
                     </Row>
                   </>
                 ) : null}
-                <Row label={`${order.fulfillment} date & time`}>
+                <Row label={`${FULFILLMENT_LABELS[order.fulfillment]} date & time`}>
                   {pickupDate.format(new Date(order.dueStart))} [{lower(formatDueWindow(order))}]
                 </Row>
               </dl>
@@ -647,23 +663,7 @@ export function OrderDetails() {
           <ChevronLeft size={18} /> Orders
         </Link>
         {content}
-        <footer className="mt-24 pb-4 text-center">
-          <p className="flex justify-center gap-4 text-sm text-text">
-            <Tip label="Coming soon">
-              <button type="button" aria-disabled="true" className="min-h-11 aria-disabled:cursor-default lg:min-h-0 lg:hover:underline">
-                Terms of Use
-              </button>
-            </Tip>
-            <Tip label="Coming soon">
-              <button type="button" aria-disabled="true" className="min-h-11 aria-disabled:cursor-default lg:min-h-0 lg:hover:underline">
-                Privacy Policy
-              </button>
-            </Tip>
-          </p>
-          <p className="mt-1 text-[11px] text-text-muted">
-            © Copyright {new Date().getFullYear()} {APP_NAME} Inc.
-          </p>
-        </footer>
+        <PageFooter />
       </div>
     </Tooltip.Provider>
   )

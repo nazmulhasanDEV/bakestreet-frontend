@@ -7,7 +7,7 @@ import { Tip } from '@/components/ui/DetailSection'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatMoney } from '@/lib/money'
 import { ApiError } from '@/services/http'
-import { REFUND_REASONS, type Order, type PaymentMethod } from '@/types/orders'
+import { REFUND_REASON_NAMES, REFUND_REASONS, type Order, type PaymentMethod } from '@/types/orders'
 import { initials } from '@/lib/initials'
 
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -41,7 +41,7 @@ function entries(order: Order): Entry[] {
       at: r.refundedAt,
       amount: -r.amount,
       label: 'Refund',
-      detail: [REFUND_REASONS.find((x) => x.value === r.reason)?.label, r.note].filter(Boolean).join(' · '),
+      detail: [REFUND_REASONS.find((x) => x.value === r.reason)?.label ?? REFUND_REASON_NAMES[r.reason], r.note].filter(Boolean).join(' · '),
       icon: Undo2,
       by: r.refundedBy,
     })),

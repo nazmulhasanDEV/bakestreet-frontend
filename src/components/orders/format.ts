@@ -1,4 +1,4 @@
-import type { Order } from '@/types/orders'
+import { PROGRESS_STEPS, type Fulfillment, type Order, type OrderItem } from '@/types/orders'
 
 const weekdayDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 const longDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -19,8 +19,14 @@ export function formatDueDate(order: Pick<Order, 'dueStart'>): string {
   return weekdayDate.format(new Date(order.dueStart)).toUpperCase()
 }
 
-/** "9AM - 10AM" */
+/** "Sat, Sep 26" */
+export function formatDueDay(order: Pick<Order, 'dueStart'>): string {
+  return weekdayDate.format(new Date(order.dueStart))
+}
+
+/** "9AM - 10AM", or just "9AM" for a to-go sale */
 export function formatDueWindow(order: Pick<Order, 'dueStart' | 'dueEnd'>): string {
+  if (order.dueStart === order.dueEnd) return hourLabel(order.dueStart)
   return `${hourLabel(order.dueStart)} - ${hourLabel(order.dueEnd)}`
 }
 
@@ -69,10 +75,23 @@ export function itemCount(order: Pick<Order, 'items'>): number {
   return order.items.reduce((sum, i) => sum + i.quantity, 0)
 }
 
+/** Every step done: the order shows a green check and no longer has progress to track. */
+export const isCompleted = (order: Pick<Order, 'completedSteps' | 'status'>): boolean =>
+  order.status !== 'canceled' && order.completedSteps >= PROGRESS_STEPS.length
+
+export const FULFILLMENT_LABELS: Record<Fulfillment, string> = { pickup: 'Pickup', delivery: 'Delivery', 'to-go': 'Togo' }
+
 /** Distinct product photos for the card collage, at most 4. */
 export function orderImages(order: Pick<Order, 'items'>): string[] {
   return [...new Set(order.items.map((i) => i.imageUrl).filter((u): u is string => u !== null))].slice(0, 4)
 }
+
+/** An item is finished when it's marked so, or when the whole order is completed. */
+export const isItemComplete = (order: Pick<Order, 'completedSteps'>, item: OrderItem): boolean =>
+  order.completedSteps >= PROGRESS_STEPS.length || Boolean(item.completed)
+
+export const completedItems = (order: Pick<Order, 'completedSteps' | 'items'>): number =>
+  order.items.filter((i) => isItemComplete(order, i)).length
 
 export function initials(name: string): string {
   return name

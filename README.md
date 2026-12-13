@@ -20,4 +20,5 @@ npm run dev     # http://localhost:5173 (customer site) · http://localhost:5173
 
 ## Notes for backend development
 
+- [Order display rules](docs/order-display-rules.md): how walk-ins, to-go, completed, no-photo and needs-reprint orders look, and the data the orders API must send for each.
 - [Catalog item page variants](docs/catalog-item-variants.md): the different item screens behind "+ Standard item", what the catalog API must return for each, and open questions.

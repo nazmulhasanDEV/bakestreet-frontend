@@ -1,10 +1,10 @@
 import type { Cents } from '@/types/domain'
-import type { Order } from '@/types/orders'
+import type { Order, PaymentCardBrand } from '@/types/orders'
 
 /** How the customer paid. check / gift_card are recorded as "other"; standalone_terminal as "card". */
 export type QuickChargeMethod = 'card' | 'cash' | 'invoice' | 'check' | 'gift_card' | 'standalone_terminal'
 
-export type CardBrand = 'visa' | 'mastercard' | 'amex' | 'discover' | 'unknown'
+export type CardBrand = PaymentCardBrand
 
 /**
  * What leaves the browser for a card payment. Never the full number or CVC: the real backend

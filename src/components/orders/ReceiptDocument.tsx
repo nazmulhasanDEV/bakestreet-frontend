@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { formatDueWindow } from '@/components/orders/format'
+import { FULFILLMENT_LABELS, formatDueWindow } from '@/components/orders/format'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import type { Order, OrderItem, StorePolicy } from '@/types/orders'
@@ -60,7 +60,7 @@ export function ReceiptDocument({ order, businessName, policy }: ReceiptDocument
 
       <div className="flex items-baseline justify-between gap-4 border-b border-dashed border-border pb-1.5 text-xs">
         <p className="tracking-widest uppercase">
-          {order.customer.name} • {order.customer.phone}
+          {[order.customer.name, order.customer.phone].filter(Boolean).join(' • ')}
         </p>
         <p className="shrink-0 text-text-muted">
           {placedFormatter.format(placed)} {placedTime.format(placed).toLowerCase()}
@@ -86,7 +86,7 @@ export function ReceiptDocument({ order, businessName, policy }: ReceiptDocument
         ))}
       </ul>
 
-      <Row label={order.fulfillment === 'delivery' ? 'Delivery' : 'Store Pickup'} amount={formatMoney(order.delivery?.fee ?? 0)}>
+      <Row label={order.fulfillment === 'pickup' ? 'Store Pickup' : FULFILLMENT_LABELS[order.fulfillment]} amount={formatMoney(order.delivery?.fee ?? 0)}>
         <p className="mt-2 text-sm leading-6">
           {pickupFormatter.format(new Date(order.dueStart))} • {formatDueWindow(order).toLowerCase()}
         </p>
@@ -96,6 +96,7 @@ export function ReceiptDocument({ order, businessName, policy }: ReceiptDocument
             : `${order.store.name}, ${order.store.city} ${order.store.zip}`}
         </p>
       </Row>
+      {order.discount ? <Row label="Discount" amount={`(${formatMoney(order.discount)})`} /> : null}
       {order.tax > 0 ? <Row label="Sales tax" amount={formatMoney(order.tax)} /> : null}
       <Row label="Tip" amount={formatMoney(order.tip)} />
       <Row label="Total amount due" amount={formatMoney(totalDue)} bold />

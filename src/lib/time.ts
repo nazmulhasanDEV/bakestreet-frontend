@@ -33,3 +33,46 @@ export function dayKeyOf(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
+
+/** A real YYYY-MM-DD from the address, or null ("2026-02-31" isn't one). */
+export function validDay(value: string | null): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = new Date(`${value}T00:00`)
+  return !Number.isNaN(date.getTime()) && dayKeyOf(date) === value ? value : null
+}
+
+/** The bakery's own time zone: reports cut their days here, wherever the viewer is. */
+export const BAKERY_TIME_ZONE = 'America/New_York'
+const bakeryDayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: BAKERY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** The bakery's calendar day of a moment (now by default), YYYY-MM-DD. */
+export function bakeryDay(at: string | Date = new Date()): string {
+  return bakeryDayFormatter.format(new Date(at))
+}
+
+const bakeryClockFormatter = new Intl.DateTimeFormat('en-US', { timeZone: BAKERY_TIME_ZONE, hour: 'numeric', minute: '2-digit' })
+
+/** "9:42 AM" on the bakery's clock, so a time always belongs to the day it's listed under. */
+export function bakeryClock(iso: string): string {
+  return bakeryClockFormatter.format(new Date(iso))
+}
+
+const bakeryMinuteFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: BAKERY_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** A moment on the bakery's clock as YYYY-MM-DDTHH:mm (now by default): sorts, and fits a date-and-time box. */
+export function bakeryMinute(at: string | Date = new Date()): string {
+  return `${bakeryDay(at)}T${bakeryMinuteFormatter.format(new Date(at))}`
+}
+
+/** A real YYYY-MM-DDTHH:mm, or null. */
+export function validMinute(value: string | null): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/.exec(value ?? '')
+  return match && validDay(match[1]!) ? value : null
+}
+
+/** The day so many days later (or earlier, when negative), YYYY-MM-DD. */
+export function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T12:00`)
+  date.setDate(date.getDate() + days)
+  return dayKeyOf(date)
+}

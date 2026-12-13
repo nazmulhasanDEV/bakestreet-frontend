@@ -87,7 +87,7 @@ function priceLine(line: CreateOrderRequest['lines'][number], index: number): { 
 
   return {
     unit,
-    item: { id: `item_${crypto.randomUUID()}`, name: item.name, quantity: line.quantity, unitPrice: unit, options, imageUrl: item.imageUrl },
+    item: { id: `item_${crypto.randomUUID()}`, itemId: item.id, name: item.name, quantity: line.quantity, unitPrice: unit, options, imageUrl: item.imageUrl },
   }
 }
 
@@ -114,6 +114,7 @@ function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): 
     unit,
     item: {
       id: `item_${crypto.randomUUID()}`,
+      kind: 'custom',
       name,
       quantity: line.quantity,
       unitPrice: unit,
@@ -149,7 +150,7 @@ export const itemizedOrderHandlers = [
     for (const [i, line] of input.lines.entries()) {
       const priced = priceLine(line, i)
       if (typeof priced === 'string') return errorResponse(400, priced)
-      items.push(priced.item)
+      items.push(line.taxable === true ? { ...priced.item, taxable: true } : priced.item)
       subtotal += priced.unit * line.quantity
       if (line.taxable === true) taxable += priced.unit * line.quantity
     }
@@ -215,6 +216,7 @@ export const itemizedOrderHandlers = [
     const number = Math.max(0, ...db.orders.map((o) => o.number)) + 1
     const at = (hour: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).toISOString()
     const payment: OrderPayment = { id: `pay_${crypto.randomUUID()}`, method: p.method, amount: total, paidAt: now.toISOString(), takenBy: getDb().user.name }
+    if (p.method === 'card') payment.card = { brand: p.card.brand, last4: p.card.last4 }
     const order: Order = {
       id: `ord_${number}`,
       number,

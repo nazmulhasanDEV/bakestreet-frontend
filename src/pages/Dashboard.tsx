@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardLabel } from '@/components/ui/Card'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
-import { formatMoney } from '@/lib/money'
+import { formatMoney, percentOf } from '@/lib/money'
 import { dashboardService } from '@/services/dashboardService'
 import type { Breakdown, StationSummary } from '@/types/dashboard'
 import type { Cents } from '@/types/domain'
@@ -41,10 +41,6 @@ const channelLabels = { online: 'Online', in_store: 'In-Store', commercial: 'Com
 const paymentLabels = { card: 'Card', cash: 'Cash', other: 'Other' } as const
 // Segment/dot colors, in the same order as the rows.
 const breakdownColors = ['bg-accent', 'bg-accent-muted', 'bg-text-faint']
-
-function percentOf(amount: Cents, total: Cents): number {
-  return total > 0 ? Math.round((amount / total) * 100) : 0
-}
 
 function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (

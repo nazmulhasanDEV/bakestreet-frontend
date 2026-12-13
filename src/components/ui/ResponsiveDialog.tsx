@@ -7,6 +7,8 @@ interface ResponsiveDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
+  /** A line under the title. */
+  subtitle?: string
   children: ReactNode
   /** Pinned under the scrolling body (e.g. the primary action). */
   footer?: ReactNode
@@ -14,7 +16,7 @@ interface ResponsiveDialogProps {
 }
 
 /** A centered modal on md+, a bottom sheet on phones. */
-export function ResponsiveDialog({ open, onOpenChange, title, children, footer, className }: ResponsiveDialogProps) {
+export function ResponsiveDialog({ open, onOpenChange, title, subtitle, children, footer, className }: ResponsiveDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -30,7 +32,10 @@ export function ResponsiveDialog({ open, onOpenChange, title, children, footer, 
         >
           <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border md:hidden" aria-hidden />
           <header className="flex shrink-0 items-center justify-between border-b border-border-subtle py-2 pr-2 pl-6 md:bg-bg md:py-3">
-            <Dialog.Title className="text-base font-semibold text-text">{title}</Dialog.Title>
+            <div>
+              <Dialog.Title className="text-base font-semibold text-text">{title}</Dialog.Title>
+              {subtitle ? <p className="text-sm text-text-muted">{subtitle}</p> : null}
+            </div>
             <Dialog.Close
               aria-label="Close"
               className="flex size-11 items-center justify-center rounded-full text-text-muted transition-colors duration-150 active:bg-black/10 lg:size-9 lg:hover:bg-black/5 lg:hover:text-text"

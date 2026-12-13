@@ -1,10 +1,17 @@
+import { CATALOG } from '@/mocks/data/catalog'
 import type { Customer } from '@/types/customers'
-import type { Order, OrderItem, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Station, StationId, Store } from '@/types/orders'
+import { SALES_TAX_RATE } from '@/types/quickCharge'
+import { PROGRESS_STEPS } from '@/types/orders'
+import type { Order, OrderItem, OrderRefund, PaymentCard, OrderItemOption, OrderMessage, OrderPayment, PaymentMethod, SalesChannel, Station, StationId, Store } from '@/types/orders'
 
 export const STATIONS: Station[] = [
   { id: 'pos_1', name: 'POS.1', kind: 'terminal', badge: 'P1' },
   { id: 'pos_2', name: 'POS.2', kind: 'terminal', badge: 'P2' },
   { id: 'pos_3', name: 'POS.3', kind: 'terminal', badge: 'P3' },
+  { id: 'pos_pl1', name: 'POS.PL1', kind: 'terminal', badge: 'PL1' },
+  { id: 'pos_pl2', name: 'POS.PL2', kind: 'terminal', badge: 'PL2' },
+  { id: 'pos_pl3', name: 'POS.PL3', kind: 'terminal', badge: 'PL3' },
+  { id: 'pos_pl4', name: 'POS.PL4', kind: 'terminal', badge: 'PL4' },
   { id: 'virtual', name: 'Virtual POS', kind: 'virtual', badge: 'V' },
 ]
 
@@ -12,6 +19,9 @@ export const STORES: Store[] = [
   { id: 'store_bryn_mawr', name: '604 W. Lancaster Ave.', city: 'Bryn Mawr, PA', zip: '19010' },
   { id: 'store_paoli', name: '35 W Lancaster Ave', city: 'Paoli, PA', zip: '19301' },
 ]
+
+/** An anonymous counter sale: a name on the order, no customer record. */
+export const WALK_IN: Order['customer'] = { id: null, name: 'Walk-In', phone: '', email: '' }
 
 // Fictional customers.
 const CUSTOMERS = [
@@ -23,6 +33,16 @@ const CUSTOMERS = [
   'Hazel Dunmore', 'Adrian Solis', 'Violet Pemberton', 'Levi Anand', 'Naomi Fairbanks', 'Gabriel Duarte',
   'Clara Westbrook', 'Rowan Mbeki', 'Iris Donnelly', 'Jasper Quinlan', 'Penelope Sato', 'Tobias Reyes',
 ]
+
+// Fictional too: each ordered for the first time in the past week.
+const NEWCOMERS = [
+  'Beatrice Lowell', 'Andre Castille', 'Wren Halloran', 'Dominic Pereira', 'Freya Lindholm', 'Malik Osborne',
+  'Tessa Grantham', 'Hugo Bellamy', 'Anika Deshmukh', 'Silas Thornbury', 'Celeste Marchetti', 'Kofi Amankwah',
+  'Juniper Hale', 'Rafael Monteiro', 'Elodie Garnier', 'Desmond Achebe', 'Willa Prescott', 'Idris Rahmani',
+]
+
+// Where online orders come from; the first ones are the usual.
+const SOURCES = ['google', 'google', 'direct', 'email:click:holidaypreview', 'google', 'instagram', 'direct', 'www.bing.com', 'google', 'duckduckgo.com', 'email:click:holidaypreview', 'yahoo']
 
 const STREETS = ['Oak Lane', 'Montgomery Ave', 'Haverford Rd', 'Morris Ave', 'County Line Rd', 'Old Gulph Rd']
 const TOWNS = ['Bryn Mawr', 'Ardmore', 'Haverford', 'Wynnewood']
@@ -80,11 +100,14 @@ function mulberry32(seed: number) {
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, '-')
 
 /** One record per customer; phone numbers are 555 (fictional) numbers. */
-export function createCustomersSeed(): Customer[] {
-  return CUSTOMERS.map((name, i) => ({
+export const createCustomersSeed = () => customersFrom(CUSTOMERS, 100)
+export const createNewcomersSeed = () => customersFrom(NEWCOMERS, 150)
+
+function customersFrom(names: string[], firstPhone: number): Customer[] {
+  return names.map((name, i) => ({
     id: `cus_${slug(name)}`,
     name,
-    phone: `+1 (610) 555-${String(100 + i).padStart(4, '0')}`,
+    phone: `+1 (610) 555-${String(firstPhone + i).padStart(4, '0')}`,
     email: `${slug(name).replace(/-/g, '.')}@example.com`,
     notes: i % 7 === 0 ? 'Regular. Prefers text over phone calls.' : null,
   }))
@@ -98,7 +121,7 @@ export function seededTakenBy(order: Pick<Order, 'channel' | 'number' | 'custome
   return order.channel === 'online' ? order.customer.name : STAFF[order.number % STAFF.length]!
 }
 
-export function createOrdersSeed(customers: Customer[], now = new Date()): Order[] {
+export function createOrdersSeed(customers: Customer[], newcomers: Customer[], now = new Date()): Order[] {
   const rand = mulberry32(20260925)
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!
   const chance = (p: number) => rand() < p
@@ -263,7 +286,274 @@ export function createOrdersSeed(customers: Customer[], now = new Date()): Order
       })
     }
   }
+  orders.push(...counterSales(customers, at, now), ...catalogPreorders(customers, at), ...firstOrders(newcomers, at, now))
+  // Orders in progress: part of their items are already finished (no random draws, so the rest of the seed is unchanged).
+  for (const o of orders) {
+    priceExtras(o)
+    const done = Math.floor((o.items.length * o.completedSteps) / 4)
+    o.items.forEach((item, i) => (item.completed = i < done))
+    // Cash only comes in at a register: online orders are paid by card, commercial ones by card or check.
+    for (const p of o.payments) {
+      if (o.channel === 'online') p.method = 'card'
+      else if (o.channel === 'commercial' && p.method === 'cash') p.method = 'other'
+    }
+    if (o.channel === 'online') o.source = SOURCES[o.number % SOURCES.length]!
+    for (const p of o.payments) {
+      if (p.method === 'card') p.card = { brand: CARD_BRANDS[o.number % CARD_BRANDS.length]!, last4: String((o.number * 7919) % 10_000).padStart(4, '0') }
+      // Commercial customers send checks; at the counter it's a gift card.
+      if (p.method === 'other') p.tender = o.channel === 'commercial' ? 'check' : 'gift_card'
+    }
+    const refund = seededRefund(o)
+    if (refund && new Date(refund.refundedAt) < now) o.refunds = [refund]
+    // The Paoli store has its own registers.
+    if (o.station && o.station !== 'virtual' && o.store.id === 'store_paoli') {
+      o.station = (['pos_pl1', 'pos_pl1', 'pos_pl2', 'pos_pl3', 'pos_pl1', 'pos_pl4'] as StationId[])[o.number % 6]!
+    }
+  }
   return orders
+}
+
+const CARD_BRANDS: PaymentCard['brand'][] = ['visa', 'visa', 'mastercard', 'visa', 'amex', 'visa', 'mastercard', 'visa', 'discover']
+
+/** A few orders have a discount or a taxed item; a custom cake without a photo was entered as a "+ Custom item". */
+function priceExtras(o: Order) {
+  for (const item of o.items) if (item.name === 'Custom Cake' && !item.imageUrl) Object.assign(item, { kind: 'custom', name: 'Cake' })
+  const subtotal = o.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+  if (o.number % 10 === 3) o.discount = Math.round(subtotal / 10)
+  if (o.number % 12 === 5) {
+    const item = o.items[0]!
+    item.taxable = true
+    o.tax = Math.round((item.quantity * item.unitPrice - ((o.discount ?? 0) * item.quantity * item.unitPrice) / subtotal) * SALES_TAX_RATE)
+  }
+  const paidInFull = o.amountPaid >= o.total
+  o.total = subtotal - (o.discount ?? 0) + o.tax + (o.delivery?.fee ?? 0)
+  const paid = paidInFull ? o.total : Math.round(o.total / 2)
+  o.payments[0]!.amount += paid - o.amountPaid
+  o.amountPaid = paid
+}
+
+/** Some orders were refunded: canceled ones in full, a few finished ones in part the day after pickup, a few counter sales on the spot. */
+function seededRefund(o: Order): OrderRefund | null {
+  const paid = o.payments.reduce((sum, p) => sum + p.amount, 0)
+  const refund = (after: string, hours: number, amount: number, reason: OrderRefund['reason'], note = ''): OrderRefund => ({
+    id: `ref_${o.number}`,
+    amount,
+    reason,
+    note,
+    refundedAt: new Date(new Date(after).getTime() + hours * 3_600_000).toISOString(),
+    refundedBy: STAFF[o.number % STAFF.length]!,
+  })
+  if (o.status === 'canceled') return o.canceledAt ? refund(o.canceledAt, 0, paid, 'cancel') : null
+  if (o.completedSteps < PROGRESS_STEPS.length) return null
+  if (o.fulfillment === 'to-go') {
+    if (o.number % 11 === 0) return refund(o.createdAt, 0.5, Math.round(paid / 2), 'mistake', 'Charged for two boxes instead of one')
+    if (o.number % 13 === 0) return refund(o.createdAt, 0.3, paid, 'other', 'Changed their mind')
+    return null
+  }
+  if (o.number % 19 === 0) return refund(o.dueStart, 26, Math.round(paid / 4), 'mistake')
+  if (o.number % 7 === 0) return refund(o.dueStart, 3, Math.round(paid / 10), 'adjustment')
+  return null
+}
+
+/** One online order each from customers who never ordered before, a few a day (more yesterday), for a pickup 3 days later. */
+function firstOrders(newcomers: Customer[], at: (dayOffset: number, hour: number, minute?: number) => Date, now: Date): Order[] {
+  const products = CATALOG.items.filter((item) => item.price > 0)
+  const daysAgo = [0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6]
+  return newcomers.flatMap((newcomer, n): Order[] => {
+    const placedAt = at(-daysAgo[n % daysAgo.length]!, 9 + (n % 9), (n * 13) % 60)
+    if (placedAt > now) return []
+    const number = 2901 + n
+    const product = products[(n * 31) % products.length]!
+    const size = product.optionGroups.find((g) => g.kind === 'base')?.choices[0]
+    const quantity = 1 + (n % 4)
+    const unitPrice = size?.price ?? product.price
+    const total = quantity * unitPrice
+    const { notes: _notes, ...customer } = newcomer
+    const placed = placedAt.toISOString()
+    const due = 3 - daysAgo[n % daysAgo.length]!
+    return [
+      {
+        id: `ord_${number}`,
+        number,
+        customer,
+        type: 'standard',
+        fulfillment: 'pickup',
+        delivery: null,
+        store: STORES[n % 4 === 3 ? 1 : 0]!,
+        status: 'confirmed',
+        channel: 'online',
+        station: null,
+        dueStart: at(due, 10).toISOString(),
+        dueEnd: at(due, 11).toISOString(),
+        items: [
+          {
+            id: `item_${number}_1`,
+            itemId: product.id,
+            name: product.name,
+            quantity,
+            unitPrice,
+            options: size ? [{ label: 'Size', value: size.name }] : [],
+            imageUrl: product.imageUrl,
+          },
+        ],
+        tax: 0,
+        total,
+        tip: 0,
+        payments: [{ id: `pay_${number}`, method: 'card', amount: total, paidAt: placed, takenBy: customer.name }],
+        amountPaid: total,
+        completedSteps: due < 0 ? PROGRESS_STEPS.length : 0,
+        createdAt: placed,
+        updatedAt: placed,
+        lastPrintedAt: null,
+        instructions: null,
+        canceledAt: null,
+      },
+    ]
+  })
+}
+
+/**
+ * Pickups for the coming week, ordered ahead from the catalog, so Planner → Production has a full list.
+ * No random draws: the orders above stay the same.
+ */
+function catalogPreorders(customers: Customer[], at: (dayOffset: number, hour: number, minute?: number) => Date): Order[] {
+  const products = CATALOG.items.filter((item) => item.price > 0)
+  const orders: Order[] = []
+  let line = 0
+  for (let n = 0; n < 72; n++) {
+    const number = 2801 + n
+    const due = n % 8
+    const hour = 8 + (n % 9)
+    const placedAt = at(-1 - (n % 6), 9 + (n % 10), (n * 7) % 60).toISOString()
+    const items: OrderItem[] = Array.from({ length: 2 + (n % 2) }, (_, i) => {
+      // Steps through the whole catalog; every 4th line is one of a few favorites, which add up across orders.
+      const product = products[line % 4 === 3 ? ((line >> 2) % 12) * 29 : (line * 17) % products.length]!
+      line++
+      // A different size, flavor… each time, so the itemized view has something to filter.
+      let sizePrice = 0
+      const options = product.optionGroups.flatMap((group, g) => {
+        const choice = group.choices[(n + i + g * line) % group.choices.length]
+        if (!choice) return []
+        const priceDelta = choice.percent ? Math.round((sizePrice * choice.percent) / 100) : choice.price
+        if (group.kind === 'base') sizePrice = priceDelta
+        return [{ label: group.name, value: choice.name, priceDelta }]
+      })
+      return {
+        id: `item_${number}_${i + 1}`,
+        itemId: product.id,
+        name: product.name,
+        quantity: 1 + ((n + i) % 4),
+        unitPrice: options.reduce((sum, o) => sum + o.priceDelta, 0),
+        options,
+        imageUrl: product.imageUrl,
+      }
+    })
+    const total = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+    const { notes: _notes, ...customer } = customers[(n * 5) % customers.length]!
+    const channel: SalesChannel = n % 3 === 0 ? 'in_store' : 'online'
+    orders.push({
+      id: `ord_${number}`,
+      number,
+      customer,
+      type: 'standard',
+      fulfillment: 'pickup',
+      delivery: null,
+      store: STORES[n % 5 === 0 ? 1 : 0]!,
+      status: 'confirmed',
+      channel,
+      station: channel === 'in_store' ? 'pos_3' : null,
+      dueStart: at(due, hour).toISOString(),
+      dueEnd: at(due, hour + 1).toISOString(),
+      items,
+      tax: 0,
+      total,
+      tip: 0,
+      payments: [{ id: `pay_${number}`, method: 'card', amount: total, paidAt: placedAt, takenBy: seededTakenBy({ channel, number, customer }) }],
+      amountPaid: total,
+      completedSteps: 0,
+      createdAt: placedAt,
+      updatedAt: placedAt,
+      lastPrintedAt: null,
+      instructions: null,
+      canceledAt: null,
+    })
+  }
+  return orders
+}
+
+/**
+ * Sales rung up at the counter, so every kind of order card is in the demo data:
+ * walk-ins leaving with a product (with and without a photo) or a keypad amount, and a keypad amount picked up later.
+ * No random draws: the orders above stay the same.
+ */
+function counterSales(customers: Customer[], at: (dayOffset: number, hour: number, minute?: number) => Date, now: Date): Order[] {
+  const product = (name: string, unitPrice: number, image: string | null, quantity = 1): Omit<OrderItem, 'id'> => ({ name, unitPrice, imageUrl: image, quantity, options: [] })
+  const charge = (amount: number): Omit<OrderItem, 'id'> => ({ name: 'Quick charge', unitPrice: amount, imageUrl: null, quantity: 1, options: [], kind: 'charge' })
+  const baskets: Omit<OrderItem, 'id'>[][] = [
+    [product('Cinnamon Rolls', 1800, img('cinnamon-rolls')), product('Sourdough Loaf', 850, img('sourdough'))],
+    [charge(4950)],
+    [product('Chocolate Chip Cookies', 1200, img('cookies'), 2)],
+    [product('Gift Box', 2200, null)],
+    [product('Butter Croissants', 1650, img('croissants'))],
+  ]
+  const sales: Order[] = []
+  let number = 3000
+
+  const add = (soldAt: Date, items: Omit<OrderItem, 'id'>[], changes: Partial<Order>) => {
+    number++
+    const total = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+    const { notes: _notes, ...named } = customers[number % customers.length]!
+    const order: Order = {
+      id: `ord_${number}`,
+      number,
+      customer: named,
+      type: 'standard',
+      fulfillment: 'pickup',
+      delivery: null,
+      store: STORES[number % 4 === 0 ? 1 : 0]!,
+      status: 'confirmed',
+      channel: 'in_store',
+      station: number % 3 === 0 ? 'pos_1' : 'pos_3',
+      dueStart: soldAt.toISOString(),
+      dueEnd: soldAt.toISOString(),
+      items: items.map((item, i) => ({ ...item, id: `item_${number}_${i + 1}` })),
+      tax: 0,
+      total,
+      tip: 0,
+      payments: [],
+      amountPaid: total,
+      completedSteps: PROGRESS_STEPS.length,
+      createdAt: soldAt.toISOString(),
+      updatedAt: soldAt.toISOString(),
+      lastPrintedAt: null,
+      instructions: null,
+      canceledAt: null,
+      ...changes,
+    }
+    order.payments = [{ id: `pay_${number}`, method: number % 2 ? 'card' : 'cash', amount: total, paidAt: order.createdAt, takenBy: seededTakenBy(order) }]
+    sales.push(order)
+  }
+
+  for (let offset = -40; offset <= 0; offset++) {
+    // To-go: sold a few minutes past the hour, due "that hour". Today only what's been sold so far.
+    const hours = offset === 0 ? [7, 8, 10, 12, 14] : [7, 8]
+    for (const [i, hour] of hours.entries()) {
+      const soldAt = at(offset, hour, 12 + i * 7)
+      if (soldAt > now) continue
+      const hourOfSale = at(offset, hour).toISOString()
+      add(soldAt, baskets[(offset + 40 + i) % baskets.length]!, { customer: WALK_IN, fulfillment: 'to-go', dueStart: hourOfSale, dueEnd: hourOfSale })
+    }
+    // Every 5th day a keypad amount was paid ahead and picked up, and the order changed after it was printed.
+    if (offset < 0 && offset % 5 === 0) {
+      add(at(offset - 4, 11), [charge(8350)], {
+        dueStart: at(offset, 8).toISOString(),
+        dueEnd: at(offset, 9).toISOString(),
+        lastPrintedAt: at(offset - 3, 9).toISOString(),
+        updatedAt: at(offset - 1, 16).toISOString(),
+      })
+    }
+  }
+  return sales
 }
 
 // A few short conversations so the order chat has something to show.

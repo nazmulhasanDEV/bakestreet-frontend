@@ -3,8 +3,7 @@ import { Crown, LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useLogout } from '@/components/auth/useAuth'
 import { useCurrentUser } from '@/components/support/useSupport'
-
-const ROLE_LABELS = { owner: 'Owner', manager: 'Manager', staff: 'Staff' } as const
+import { ROLE_NAMES } from '@/types/staff'
 
 /** The crown at the top right: who's signed in, and Logout. */
 export function AccountMenu({ buttonClassName }: { buttonClassName: string }) {
@@ -35,7 +34,7 @@ export function AccountMenu({ buttonClassName }: { buttonClassName: string }) {
             <Crown size={48} strokeWidth={1.5} className="shrink-0 fill-gold text-gold" aria-hidden />
             <span className="min-w-0">
               <span className="block truncate text-lg font-semibold text-text">{user?.name ?? '…'}</span>
-              <span className="mt-0.5 block text-sm text-text-muted">{user ? ROLE_LABELS[user.role] : ''}</span>
+              <span className="mt-0.5 block text-sm text-text-muted">{user ? ROLE_NAMES[user.role] : ''}</span>
             </span>
           </DropdownMenu.Label>
           <DropdownMenu.Separator className="my-2 h-px bg-border-subtle" />

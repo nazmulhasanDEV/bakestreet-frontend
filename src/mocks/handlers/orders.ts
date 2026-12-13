@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
+import { cardFee } from '@/mocks/cardFee'
 import { getDb, save } from '@/mocks/db'
-import { STORE_POLICY, STORES } from '@/mocks/data/orders'
+import { STATIONS, STORE_POLICY, STORES } from '@/mocks/data/orders'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import {
   ORDER_INSTRUCTIONS_MAX_LENGTH,
@@ -153,6 +154,10 @@ function orderHistory(order: Order): OrderEvent[] {
   if (order.updatedAt > order.createdAt) {
     derived.push({ id: `${order.id}_updated`, kind: 'updated', description: 'Order details updated', at: order.updatedAt, actor: 'Staff' })
   }
+  // Likewise a refund from before the demo started.
+  for (const r of recorded.some((e) => e.kind === 'refund') ? [] : (order.refunds ?? [])) {
+    derived.push({ id: `${r.id}_event`, kind: 'refund', description: `Refunded ${money(r.amount)}`, at: r.refundedAt, actor: r.refundedBy })
+  }
   // A print from before the demo started (recorded prints carry their own event).
   if (order.lastPrintedAt && !recorded.some((e) => e.kind === 'printed')) {
     derived.push({ id: `${order.id}_printed`, kind: 'printed', description: 'Order printed', at: order.lastPrintedAt, actor: 'Staff' })
@@ -175,6 +180,7 @@ export const orderHandlers = [
       ],
       stores: STORES.map((s) => ({ value: s.id, label: s.name })),
       statuses: [{ value: 'confirmed', label: 'Confirmed' }],
+      stations: STATIONS.map((s) => ({ value: s.id, label: s.name })),
     })
   }),
 
@@ -348,8 +354,8 @@ export const orderHandlers = [
     const transfers: OrderTransfer[] = order.payments
       .filter((p) => p.method === 'card')
       .map((p) => {
-        // Card processing: 2.9% + 6¢; the payout starts a few minutes after the charge.
-        const fee = Math.round(p.amount * 0.029) + 6
+        // The transfer starts a few minutes after the charge.
+        const fee = cardFee(p.amount)
         return {
           paymentId: p.id,
           label: order.channel === 'online' ? 'Online Payment' : 'Terminal Payment',
@@ -405,6 +411,7 @@ export const orderHandlers = [
     const order = findOrder(params.id)
     if (!order) return notFound()
     if (order.status === 'canceled') return errorResponse(409, "Canceled orders can't be edited.")
+    if (order.fulfillment === 'to-go') return errorResponse(409, "Togo orders can't be edited.")
     let input: UpdateFulfillmentRequest
     try {
       input = (await request.json()) as UpdateFulfillmentRequest
@@ -469,7 +476,7 @@ export const orderHandlers = [
       order.dueStart = dueStart
       order.dueEnd = dueEnd
       order.store = store!
-      order.total = subtotal + order.tax + (delivery?.fee ?? 0)
+      order.total = subtotal - (order.discount ?? 0) + order.tax + (delivery?.fee ?? 0)
       // A real edit: the kitchen copy is now out of date.
       order.updatedAt = new Date().toISOString()
       recordEvent(order, 'fulfillment', `Changed to ${describe(order)} (was ${before})`)
@@ -593,6 +600,7 @@ export const orderHandlers = [
       return errorResponse(409, 'Text receipts need a messaging number. Set one up in Settings.')
     }
     const sentTo = input.channel === 'email' ? order.customer.email : order.customer.phone
+    if (!sentTo) return errorResponse(409, `This customer has no ${input.channel === 'email' ? 'email address' : 'phone number'}.`)
     recordEvent(order, 'receipt', `Receipt ${input.channel === 'email' ? 'emailed' : 'texted'} to ${sentTo}`)
     save()
     return HttpResponse.json<SendReceiptResponse>({ sentTo }, { status: 202 })

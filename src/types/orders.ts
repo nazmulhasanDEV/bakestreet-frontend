@@ -1,7 +1,8 @@
 import type { Cents } from '@/types/domain'
 
 export type OrderType = 'custom' | 'standard'
-export type Fulfillment = 'pickup' | 'delivery'
+/** 'to-go' is a counter sale: the customer leaves with it, so there's no pickup window, kitchen copy or progress. */
+export type Fulfillment = 'pickup' | 'delivery' | 'to-go'
 
 export type DeliveryProvider = 'in_house'
 export const DELIVERY_PROVIDERS: { value: DeliveryProvider; label: string }[] = [{ value: 'in_house', label: 'In-house' }]
@@ -21,7 +22,7 @@ export type SalesChannel = 'online' | 'in_store' | 'commercial'
 export type PaymentMethod = 'card' | 'cash' | 'other'
 
 /** Where an in-store sale was rung up. */
-export type StationId = 'pos_1' | 'pos_2' | 'pos_3' | 'virtual'
+export type StationId = 'pos_1' | 'pos_2' | 'pos_3' | 'pos_pl1' | 'pos_pl2' | 'pos_pl3' | 'pos_pl4' | 'virtual'
 
 export interface Station {
   id: StationId
@@ -55,12 +56,23 @@ export interface OrderItemOption {
 
 export interface OrderItem {
   id: string
+  /** The catalog item it was ordered from; missing for custom items and keypad amounts. Planner → Production adds up by it. */
+  itemId?: string | null
   name: string
   quantity: number
   unitPrice: Cents
   options: OrderItemOption[]
-  /** Product photo; null when there's none (the card shows an empty frame). */
+  /** Product photo; null when there's none (see `kind` for what the card shows instead). */
   imageUrl: string | null
+  /**
+   * 'charge' is an amount typed on the keypad, not a product: an empty frame. A product without a photo gets a grey picture icon.
+   * 'custom' is a "+ Custom item" line, priced by hand; its name is the item type ("Cake").
+   */
+  kind?: 'product' | 'charge' | 'custom'
+  /** Sales tax was charged on it. */
+  taxable?: boolean
+  /** Finished in production (missing = not yet). A completed order counts all of its items as finished. */
+  completed?: boolean
 }
 
 export interface OrderPayment {
@@ -70,10 +82,32 @@ export interface OrderPayment {
   paidAt: string
   /** Who took it: the staff member at the counter, or the customer for online orders. */
   takenBy: string
+  /** Card payments: which card. Missing when it isn't known (e.g. a standalone terminal). */
+  card?: PaymentCard
+  /** 'other' payments: what it was. Missing = not recorded. */
+  tender?: 'gift_card' | 'check'
 }
 
-export type RefundReason = 'mistake' | 'change' | 'delay' | 'other'
+export type PaymentCardBrand = 'visa' | 'mastercard' | 'amex' | 'discover' | 'unknown'
+export interface PaymentCard {
+  brand: PaymentCardBrand
+  last4: string
+}
 
+/** 'cancel' and 'adjustment' are only seen in the Refunds report; staff can't choose them. */
+export type RefundReason = 'mistake' | 'change' | 'delay' | 'other' | 'cancel' | 'adjustment'
+
+/** The reason in a word, for lists. */
+export const REFUND_REASON_NAMES: Record<RefundReason, string> = {
+  mistake: 'Mistake',
+  change: 'Change',
+  delay: 'Delay',
+  other: 'Other',
+  cancel: 'Cancel',
+  adjustment: 'Adjustment',
+}
+
+/** What staff choose from in Refund Payment. */
 export const REFUND_REASONS: { value: RefundReason; label: string }[] = [
   { value: 'mistake', label: 'Mistake - order incorrectly made' },
   { value: 'change', label: 'Change - items changed or removed' },
@@ -98,8 +132,11 @@ export interface OrderRefund {
 export interface Order {
   id: string
   number: number
-  /** Snapshot of the customer; `id` links to /customers/:id. */
-  customer: { id: string; name: string; phone: string; email: string }
+  /**
+   * Snapshot of the customer; `id` links to /customers/:id.
+   * An anonymous counter sale is { id: null, name: 'Walk-In', phone: '', email: '' } and has no profile.
+   */
+  customer: { id: string | null; name: string; phone: string; email: string }
   type: OrderType
   fulfillment: Fulfillment
   /** The fulfilling store (pickup location, or where a delivery leaves from). */
@@ -110,13 +147,17 @@ export interface Order {
   channel: SalesChannel
   /** In-store orders only: the station that took the sale. */
   station: StationId | null
-  /** The pickup window. */
+  /** Online orders only: where the visit came from, e.g. "google", "direct", "email:click:<campaign>", "www.bing.com". Missing = direct. */
+  source?: string | null
+  /** The pickup or delivery window. To-go has one time instead: the hour of the sale, in both fields. */
   dueStart: string
   dueEnd: string
   items: OrderItem[]
   /** Sales tax charged on the order (0 for orders placed before tax was tracked). */
   tax: Cents
-  /** Items plus tax and any delivery fee (tip excluded). */
+  /** Taken off the items' price, before tax is added. Missing = none. */
+  discount?: Cents
+  /** Items less discount, plus tax and any delivery fee (tip excluded). */
   total: Cents
   tip: Cents
   payments: OrderPayment[]
@@ -200,7 +241,7 @@ export const PICKUP_HOURS = { open: 7, close: 19 } as const
 
 // PUT /api/orders/:id/fulfillment → { order }
 export interface UpdateFulfillmentRequest {
-  type: Fulfillment
+  type: Exclude<Fulfillment, 'to-go'>
   /** YYYY-MM-DD, local */
   date: string
   /** 24h hour the pickup window starts / ends. */
@@ -312,6 +353,8 @@ export interface ListOrdersParams extends OrderFilters {
   /** range only: YYYY-MM-DD, inclusive */
   from?: string
   to?: string
+  /** Orders per page: 20 unless set, at most 50. */
+  limit?: number
   cursor?: string | null
 }
 
@@ -335,6 +378,8 @@ export interface OrderFilterOptions {
   fulfillments: FilterOption<Fulfillment>[]
   stores: FilterOption[]
   statuses: FilterOption<OrderStatus>[]
+  /** Registers, for the reports' "Pos" filter. */
+  stations: FilterOption<StationId>[]
 }
 
 // GET /api/orders/upcoming-days?type=&fulfillment=&store=

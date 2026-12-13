@@ -116,9 +116,11 @@ interface FilterChipsProps {
   filters: OrderFilters
   keys: (keyof OrderFilters)[]
   onChange: (key: keyof OrderFilters, values: string[]) => void
+  /** More chips after these. */
+  children?: ReactNode
 }
 
-export function FilterChips({ filters, keys, onChange }: FilterChipsProps) {
+export function FilterChips({ filters, keys, onChange, children }: FilterChipsProps) {
   const { data: options } = useOrderFilterOptions()
   const optionsFor = (key: keyof OrderFilters): FilterOption[] =>
     options ? { type: options.types, fulfillment: options.fulfillments, store: options.stores, status: options.statuses }[key] : []
@@ -127,75 +129,79 @@ export function FilterChips({ filters, keys, onChange }: FilterChipsProps) {
     <div className="flex items-center gap-3 rounded bg-surface px-3 py-3">
       <ListFilter size={18} className="shrink-0 text-text-faint" aria-hidden />
       <div className="-my-1 flex min-w-0 flex-1 gap-3 overflow-x-auto py-1" role="group" aria-label="Filters">
-        {keys.map((key) => {
-          const selected: string[] = filters[key]
-          const opts = optionsFor(key)
-          const labels = selected.map((v) => opts.find((o) => o.value === v)?.label ?? v)
-          const summary = labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]
-          return (
-            <div key={key} className="flex shrink-0 items-center rounded-full bg-border-subtle">
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger
-                  aria-label={`${FILTER_LABELS[key]} filter${labels.length ? `: ${labels.join(', ')}` : ''}`}
-                  className={cn(
-                    'flex h-11 items-center rounded-full px-3 text-xs font-medium whitespace-nowrap text-text transition-colors duration-150 lg:h-8 lg:hover:bg-black/5',
-                    selected.length > 0 && 'pr-1.5',
-                  )}
-                >
-                  {FILTER_LABELS[key]}
-                  {summary ? (
-                    <>
-                      <span className="mx-1.5 text-text-faint">|</span>
-                      <span className="font-normal text-accent">{summary}</span>
-                    </>
-                  ) : null}
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content align="start" sideOffset={4} className="z-[60] min-w-60 rounded bg-surface py-2 shadow-lg">
-                    {opts.length === 0 ? (
-                      <div className="space-y-2 px-4 py-2" aria-label="Loading options">
-                        <Skeleton className="h-4 w-32" />
-                        <Skeleton className="h-4 w-24" />
-                      </div>
-                    ) : (
-                      opts.map((o) => {
-                        const checked = selected.includes(o.value)
-                        return (
-                          <DropdownMenu.CheckboxItem
-                            key={o.value}
-                            checked={checked}
-                            // Stay open so several options can be picked.
-                            onSelect={(e) => e.preventDefault()}
-                            onCheckedChange={(on) =>
-                              onChange(key, on ? [...selected, o.value] : selected.filter((v) => v !== o.value))
-                            }
-                            className="flex h-11 items-center gap-3 px-4 text-base text-text outline-none data-[highlighted]:bg-black/5"
-                          >
-                            <span className="flex size-4 items-center justify-center" aria-hidden>
-                              {checked ? <Check size={16} className="text-accent" /> : null}
-                            </span>
-                            {o.label}
-                          </DropdownMenu.CheckboxItem>
-                        )
-                      })
-                    )}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-              {selected.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => onChange(key, [])}
-                  aria-label={`Clear ${FILTER_LABELS[key]} filter`}
-                  className="mr-0.5 flex size-11 items-center justify-center rounded-full text-text-faint transition-colors duration-150 active:text-text lg:size-7 lg:hover:text-text-muted"
-                >
-                  <CircleX size={18} className="fill-text-faint text-border-subtle" />
-                </button>
-              ) : null}
-            </div>
-          )
-        })}
+        {keys.map((key) => (
+          <FilterChip key={key} label={FILTER_LABELS[key]} options={optionsFor(key)} selected={filters[key]} onChange={(values) => onChange(key, values)} />
+        ))}
+        {children}
       </div>
+    </div>
+  )
+}
+
+/** One filter: a chip that opens a list to pick from, and clears with its ×. No options = still loading. */
+export function FilterChip({ label, options: opts, selected, onChange }: { label: string; options: FilterOption[]; selected: string[]; onChange: (values: string[]) => void }) {
+  const labels = selected.map((v) => opts.find((o) => o.value === v)?.label ?? v)
+  const summary = labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]
+  return (
+    <div className="flex shrink-0 items-center rounded-full bg-border-subtle">
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger
+          aria-label={`${label} filter${labels.length ? `: ${labels.join(', ')}` : ''}`}
+          className={cn(
+            'flex h-11 items-center rounded-full px-3 text-xs font-medium whitespace-nowrap text-text transition-colors duration-150 lg:h-8 lg:hover:bg-black/5',
+            selected.length > 0 && 'pr-1.5',
+          )}
+        >
+          {label}
+          {summary ? (
+            <>
+              <span className="mx-1.5 text-text-faint">|</span>
+              <span className="font-normal text-accent">{summary}</span>
+            </>
+          ) : null}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="start" sideOffset={4} className="z-[60] min-w-60 rounded bg-surface py-2 shadow-lg">
+            {opts.length === 0 ? (
+              <div className="space-y-2 px-4 py-2" aria-label="Loading options">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ) : (
+              opts.map((o) => {
+                const checked = selected.includes(o.value)
+                return (
+                  <DropdownMenu.CheckboxItem
+                    key={o.value}
+                    checked={checked}
+                    // Stay open so several options can be picked.
+                    onSelect={(e) => e.preventDefault()}
+                    onCheckedChange={(on) =>
+                      onChange(on ? [...selected, o.value] : selected.filter((v) => v !== o.value))
+                    }
+                    className="flex h-11 items-center gap-3 px-4 text-base text-text outline-none data-[highlighted]:bg-black/5"
+                  >
+                    <span className="flex size-4 items-center justify-center" aria-hidden>
+                      {checked ? <Check size={16} className="text-accent" /> : null}
+                    </span>
+                    {o.label}
+                  </DropdownMenu.CheckboxItem>
+                )
+              })
+            )}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      {selected.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => onChange([])}
+          aria-label={`Clear ${label} filter`}
+          className="mr-0.5 flex size-11 items-center justify-center rounded-full text-text-faint transition-colors duration-150 active:text-text lg:size-7 lg:hover:text-text-muted"
+        >
+          <CircleX size={18} className="fill-text-faint text-border-subtle" />
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -349,11 +355,17 @@ interface DateRangeFormProps {
   onSearch: (from: string, to: string) => void
   /** What's being searched, for the button's label ("orders", "quotes"). */
   noun?: string
+  /** Centers the fields in the card (Planner pages). */
+  centered?: boolean
+  /** Grey underlined fields on the page itself, without the white card (Production). */
+  filled?: boolean
+  /** Dates with a time: YYYY-MM-DDTHH:mm. */
+  withTime?: boolean
 }
 
 const MAX_RANGE_DAYS = 366
 
-export function DateRangeForm({ from, to, onSearch, noun = 'orders' }: DateRangeFormProps) {
+export function DateRangeForm({ from, to, onSearch, noun = 'orders', centered = false, filled = false, withTime = false }: DateRangeFormProps) {
   const [values, setValues] = useState({ from: from ?? '', to: to ?? '' })
   const [fieldErrors, setErrors] = useState<Record<string, string>>({})
 
@@ -363,7 +375,7 @@ export function DateRangeForm({ from, to, onSearch, noun = 'orders' }: DateRange
     if (!values.from) next.from = 'From date is required.'
     if (!values.to) next.to = 'To date is required.'
     if (values.from && values.to && values.from > values.to) next.to = 'To date must be on or after the from date.'
-    else if (values.from && values.to && (parseDay(values.to).getTime() - parseDay(values.from).getTime()) / 86_400_000 > MAX_RANGE_DAYS) {
+    else if (values.from && values.to && (parseDay(values.to.slice(0, 10)).getTime() - parseDay(values.from.slice(0, 10)).getTime()) / 86_400_000 > MAX_RANGE_DAYS) {
       next.to = 'Choose a range of one year or less.'
     }
     setErrors(next)
@@ -371,21 +383,22 @@ export function DateRangeForm({ from, to, onSearch, noun = 'orders' }: DateRange
   }
 
   const field = (name: 'from' | 'to', label: string) => (
-    <div className="flex-1 sm:max-w-56">
+    <div className={cn('flex-1', withTime ? 'sm:max-w-64' : 'sm:max-w-56')}>
       <label className="relative block">
         <span className="pointer-events-none absolute top-1.5 left-3.5 text-[11px] text-text-muted">
           {label} <span aria-hidden>*</span>
         </span>
         <input
-          type="date"
+          type={withTime ? 'datetime-local' : 'date'}
           required
           value={values[name]}
           onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
           aria-invalid={Boolean(fieldErrors[name])}
           aria-describedby={fieldErrors[name] ? `range-${name}-error` : undefined}
           className={cn(
-            'h-14 w-full rounded border bg-surface px-3.5 pt-4 text-base text-text outline-none transition-colors duration-150 focus:border-accent lg:hover:border-text-faint',
-            fieldErrors[name] ? 'border-danger' : 'border-border',
+            'h-14 w-full px-3.5 pt-4 text-base text-text outline-none transition-colors duration-150 focus:border-accent',
+            filled ? 'rounded-t border-b bg-black/5 lg:hover:bg-black/10' : 'rounded border bg-surface lg:hover:border-text-faint',
+            fieldErrors[name] ? 'border-danger' : filled ? 'border-text-muted' : 'border-border',
           )}
         />
       </label>
@@ -398,7 +411,7 @@ export function DateRangeForm({ from, to, onSearch, noun = 'orders' }: DateRange
   )
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-3 rounded bg-surface p-4 sm:flex-row sm:items-start sm:gap-0">
+    <form onSubmit={submit} noValidate className={cn('flex flex-col gap-3 sm:flex-row sm:items-start', !filled && 'rounded bg-surface p-4 sm:gap-0', centered && 'sm:justify-center')}>
       {field('from', 'From Date')}
       {field('to', 'To Date')}
       <button
