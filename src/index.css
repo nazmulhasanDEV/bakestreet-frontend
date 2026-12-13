@@ -1,4 +1,8 @@
-@import "tailwindcss";
+/* The admin's styles. The customer site has its own (customer/index.css): same names, other colours and
+   breakpoints, so each looks only at its own files and only one is ever loaded (see main.tsx). */
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+@source not "./customer";
 
 @theme {
   /* Brand — sampled from the bakery's existing POS dashboard */

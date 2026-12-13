@@ -1,37 +1,23 @@
-# React + TypeScript + Vite
+# The Bakery House — frontend
+
+One app with two areas, chosen by the address (`src/main.tsx`):
+
+| Address | Who | Code |
+|---|---|---|
+| `/` and everything outside `/admin` | customers, no login | `src/customer/` ([its notes](docs/customer-site.md)) |
+| `/admin/…` | staff (owner, manager, staff), behind the login | the rest of `src/` |
+
+```bash
+yarn install
+npm run dev     # http://localhost:5173 (customer site) · http://localhost:5173/admin (staff)
+```
+
+- Each area loads only its own code, styles and mocks; customers never download the admin.
+- Styles are separate on purpose (`src/index.css`, `src/customer/index.css`): other colours and breakpoints under the same names. Don't import components from one area into the other; share plain helpers instead (`src/services/http.ts`, `src/lib/cn.ts`).
+- Admin links are written without `/admin` (the router adds it). To go from one area to the other use a normal `<a href>`, not a router link.
+- Old admin addresses (`/login`, `/orders`…) forward to `/admin/…` (`src/lib/areas.ts`).
+- The server must answer every page address with `index.html`, in production too.
 
 ## Notes for backend development
 
 - [Catalog item page variants](docs/catalog-item-variants.md): the different item screens behind "+ Standard item", what the catalog API must return for each, and open questions.
-
-
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

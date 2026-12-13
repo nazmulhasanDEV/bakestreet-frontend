@@ -14,13 +14,14 @@ import { QuickCharge } from '@/pages/QuickCharge'
 import { Catalog } from '@/pages/Catalog'
 import { CreatePage } from '@/pages/CreatePage'
 import { Orders } from '@/pages/Orders'
+import { ADMIN_BASE } from '@/lib/areas'
 
 const DevPanel =
   import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true' ? lazy(() => import('@/components/dev/DevPanel')) : null
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={ADMIN_BASE}>
       <Routes>
         <Route path="login" element={<Login />} />
         <Route
