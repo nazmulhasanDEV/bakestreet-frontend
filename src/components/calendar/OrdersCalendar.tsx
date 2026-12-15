@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-reac
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import { formatDollars } from '@/lib/money'
-import { dayKeyOf } from '@/lib/time'
+import { dayKeyOf, bakeryDay } from '@/lib/time'
 import type { UpcomingDay } from '@/types/orders'
 
 const monthTitle = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
@@ -25,7 +25,7 @@ interface OrdersCalendarProps {
 /** A month of orders: each day with its order count and sales. Past days are grey, today onwards white and green. */
 export function OrdersCalendar({ month, onMonthChange, days, selected, onSelect }: OrdersCalendarProps) {
   const [pickingMonth, setPickingMonth] = useState(false)
-  const today = dayKeyOf(new Date())
+  const today = bakeryDay()
   const byDay = new Map(days?.map((d) => [d.date, d]))
 
   const year = month.getFullYear()

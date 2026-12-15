@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Switch } from '@/components/ui/Switch'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
-import { dayKeyOf } from '@/lib/time'
+import { bakeryDay } from '@/lib/time'
 import { catalogListService } from '@/services/catalogListService'
 import { ApiError } from '@/services/http'
 import { VARIANT_NAME_MAX, type CatalogListFiltersResponse, type CatalogSizesResponse, type CatalogListItem, type CreateCatalogItemRequest, type EditableCatalogItem, type FilterOptionItem } from '@/types/catalog'
@@ -336,7 +336,7 @@ function BlackoutDateDialog({ taken, onClose, onSave }: { taken: string[]; onClo
       <div className="px-6 pt-4 pb-2">
         <p className="text-sm text-text-muted">Customers won't be able to order this item for the selected date.</p>
         <div className="mt-2">
-          <MonthCalendar label="Blackout date" value={day} onChange={setDay} min={dayKeyOf(new Date())} disabledDays={taken} yearPicker bordered={false} />
+          <MonthCalendar label="Blackout date" value={day} onChange={setDay} min={bakeryDay()} disabledDays={taken} yearPicker bordered={false} />
         </div>
       </div>
     </ResponsiveDialog>

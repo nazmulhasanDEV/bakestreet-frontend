@@ -1,4 +1,5 @@
 import { PROGRESS_STEPS, type Fulfillment, type Order, type OrderItem } from '@/types/orders'
+import { atBakery } from '@/lib/time'
 
 const weekdayDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 const longDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -6,7 +7,7 @@ const shortTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2
 
 /** 9 → "9AM", 12 → "NOON", 13:30 → "1:30PM" */
 function hourLabel(iso: string): string {
-  const d = new Date(iso)
+  const d = atBakery(iso)
   const h = d.getHours()
   const m = d.getMinutes()
   if (h === 12 && m === 0) return 'NOON'
@@ -16,12 +17,12 @@ function hourLabel(iso: string): string {
 
 /** "SAT, SEP 26" */
 export function formatDueDate(order: Pick<Order, 'dueStart'>): string {
-  return weekdayDate.format(new Date(order.dueStart)).toUpperCase()
+  return weekdayDate.format(atBakery(order.dueStart)).toUpperCase()
 }
 
 /** "Sat, Sep 26" */
 export function formatDueDay(order: Pick<Order, 'dueStart'>): string {
-  return weekdayDate.format(new Date(order.dueStart))
+  return weekdayDate.format(atBakery(order.dueStart))
 }
 
 /** "9AM - 10AM", or just "9AM" for a to-go sale */
@@ -32,7 +33,7 @@ export function formatDueWindow(order: Pick<Order, 'dueStart' | 'dueEnd'>): stri
 
 /** "Thu, Sep 24, 2026 5:00 AM" */
 export function formatLongDateTime(iso: string): string {
-  const d = new Date(iso)
+  const d = atBakery(iso)
   return `${longDate.format(d)} ${shortTime.format(d)}`
 }
 

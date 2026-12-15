@@ -13,7 +13,7 @@ import { iconButton, Tip } from '@/components/ui/DetailSection'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { TablePager } from '@/components/ui/TablePager'
 import { cn } from '@/lib/cn'
-import { addDays, dayKeyOf, validDay } from '@/lib/time'
+import { addDays, validDay, bakeryDay } from '@/lib/time'
 import { useOverlayParam } from '@/lib/useOverlayParam'
 import { useUpdateParams } from '@/lib/useUpdateParams'
 import { ApiError } from '@/services/http'
@@ -31,7 +31,7 @@ const DEFAULT_PAGE_SIZE = 100
 export function Production() {
   const [params] = useSearchParams()
   const update = useUpdateParams()
-  const from = validDay(params.get('from')) ?? dayKeyOf(new Date())
+  const from = validDay(params.get('from')) ?? bakeryDay()
   const to = validDay(params.get('to')) ?? addDays(from, 7)
   const store = (params.get('store') ?? '').split(',').filter(Boolean)
   const q = params.get('q') ?? ''

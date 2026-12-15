@@ -6,13 +6,13 @@ import { QuotePaper } from '@/customer/components/quote/QuotePaper'
 import { useQuoteFlow } from '@/customer/components/quote/quoteFlow'
 import { ErrorAlert } from '@/customer/components/ui/ErrorAlert'
 import { eventErrors, locationOf } from '@/customer/lib/quote'
-import { dayKey } from '@/customer/lib/shop'
+import { bakeryDay } from '@/lib/time'
 
 /** /get-quote/event — "Tell us about your event": zip code, date (today on), servings and budget. */
 export function EventStep() {
   const navigate = useNavigate()
   const { draft, update } = useQuoteFlow()
-  const [today] = useState(() => dayKey(new Date()))
+  const [today] = useState(() => bakeryDay())
   const [zip, setZip] = useState(draft.location?.zip ?? '')
   const [date, setDate] = useState<string | null>(draft.date)
   const [servings, setServings] = useState(draft.servings)

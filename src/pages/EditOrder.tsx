@@ -14,6 +14,7 @@ import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { ApiError } from '@/services/http'
 import { DELIVERY_FEE_MAX, DELIVERY_PROVIDERS, PICKUP_HOURS, type DeliveryProvider, type Fulfillment, type Order } from '@/types/orders'
+import { atBakery, bakeryDay } from '@/lib/time'
 
 // ───────────────────────── Form state ─────────────────────────
 
@@ -31,17 +32,13 @@ interface FulfillmentForm {
   fee: string
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
 function formFromOrder(order: Order): FulfillmentForm {
-  const start = new Date(order.dueStart)
   const d = order.delivery
   return {
     type: order.delivery ? 'delivery' : 'pickup',
-    date: localDay(start),
-    startHour: start.getHours(),
-    endHour: new Date(order.dueEnd).getHours(),
+    date: bakeryDay(order.dueStart),
+    startHour: atBakery(order.dueStart).getHours(),
+    endHour: atBakery(order.dueEnd).getHours(),
     storeId: order.store.id,
     address: d?.address ?? '',
     unit: d?.unit ?? '',
@@ -133,7 +130,7 @@ function EditForm({ order }: { order: Order }) {
   const dirty = JSON.stringify(form) !== JSON.stringify(original)
   const serverErrors = update.error instanceof ApiError ? (update.error.fieldErrors ?? {}) : {}
   const errors = { ...serverErrors, ...clientErrors }
-  const today = localDay(new Date())
+  const today = bakeryDay()
 
   // Warn before closing the tab with unsaved edits.
   useEffect(() => {

@@ -7,8 +7,8 @@
  * Everything else stays mocked. Empty = all mocked.
  */
 
-/** `picker`: "+ Standard item" / "+ Custom item" on Create. `catalog`: the Catalog page (list, filters, export, Add / Edit item). */
-export const AREAS = ['auth', 'settings', 'customers', 'picker', 'catalog', 'photos', 'orders', 'create', 'quotes'] as const
+/** `storefront`: the customer website. `picker`: "+ Standard item" / "+ Custom item" on Create. `catalog`: the Catalog page (list, filters, export, Add / Edit item). */
+export const AREAS = ['auth', 'settings', 'customers', 'picker', 'catalog', 'photos', 'orders', 'create', 'quotes', 'dashboard', 'notifications', 'support', 'storefront'] as const
 export type Area = (typeof AREAS)[number]
 
 const listed = (import.meta.env.VITE_REAL_API ?? '')
@@ -22,7 +22,7 @@ const listed = (import.meta.env.VITE_REAL_API ?? '')
  */
 export const REAL_AREAS: ReadonlySet<Area> = new Set(listed.length ? (['auth', ...listed] as Area[]) : [])
 
-/** Which area an endpoint belongs to; null for ones that always stay mocked (support, notifications…). */
+/** Which area an endpoint belongs to; null for ones that always stay mocked. */
 export function areaOf(method: string, path: string): Area | null {
   const m = method.toUpperCase()
   if (path.startsWith('/api/auth/') || path === '/api/me') return 'auth'
@@ -39,6 +39,10 @@ export function areaOf(method: string, path: string): Area | null {
   if ((m === 'POST' && path === '/api/orders') || path.startsWith('/api/quick-charges')) return 'create'
   if (path.startsWith('/api/orders') || path.startsWith('/api/production') || path.startsWith('/api/reports')) return 'orders'
   if (path.startsWith('/api/quotes')) return 'quotes'
+  if (path.startsWith('/api/dashboard')) return 'dashboard'
+  if (path.startsWith('/api/notifications')) return 'notifications'
+  if (path.startsWith('/api/support')) return 'support'
+  if (path.startsWith('/api/storefront')) return 'storefront'
   return null
 }
 

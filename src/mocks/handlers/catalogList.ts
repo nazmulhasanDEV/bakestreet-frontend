@@ -459,7 +459,7 @@ function validateNewItem(i: CreateCatalogItemRequest, keep: string[]): { message
     if (f.kind === 'selection') {
       if (!Array.isArray(f.options) || f.options.length === 0 || f.options.length > 50) return { message: `Add at least one option to ${f.name.trim()}.`, field: 'fields' }
       for (const o of f.options) {
-        if (typeof o?.name !== 'string' || !o.name.trim() || o.name.trim().length > 60) return { message: `Name every option in ${f.name.trim()}.`, field: 'fields' }
+        if (typeof o?.name !== 'string' || !o.name.trim() || o.name.trim().length > 80) return { message: `Name every option in ${f.name.trim()}.`, field: 'fields' }
         if (!isInt(o.surcharge, 0, MAX_PRICE)) return { message: `Check the upcharges in ${f.name.trim()}.`, field: 'fields' }
         if (typeof o.percent !== 'number' || o.percent < 0 || o.percent > 100 || Math.round(o.percent * 100) !== o.percent * 100) return { message: `Check the percentage upcharges in ${f.name.trim()}.`, field: 'fields' }
         if (o.surcharge > 0 && o.percent > 0) return { message: `${o.name.trim()}: choose a fixed or a percentage upcharge, not both.`, field: 'fields' }

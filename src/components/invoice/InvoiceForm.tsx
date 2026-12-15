@@ -4,12 +4,13 @@ import { Tip } from '@/components/ui/DetailSection'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { useStores } from '@/components/orders/useOrders'
 import { CustomerForm } from '@/components/quick-charge/CustomerForm'
-import { draftTotals, localDay, type InvoiceDraft, type InvoiceTab, type ShippingForm } from '@/components/invoice/draft'
+import { draftTotals, type InvoiceDraft, type InvoiceTab, type ShippingForm } from '@/components/invoice/draft'
 import { ChargeNow } from '@/components/invoice/ChargeNow'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import type { CreateOrderRequest } from '@/types/itemizedOrders'
 import { DELIVERY_PROVIDERS, PICKUP_HOURS, type DeliveryProvider } from '@/types/orders'
+import { bakeryDay } from '@/lib/time'
 
 const hourLabel = (hour: number) => `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`
 const startHours = Array.from({ length: PICKUP_HOURS.close - PICKUP_HOURS.open }, (_, i) => PICKUP_HOURS.open + i)
@@ -154,7 +155,7 @@ export function CustomerSection({ draft, update, errors, clearError }: InvoiceFo
 export function ShippingSection({ draft, update, errors, clearError }: InvoiceFormProps) {
   const { data: storesData, isPending: storesPending } = useStores()
   const s = draft.shipping
-  const today = localDay(new Date())
+  const today = bakeryDay()
 
   function set<K extends keyof ShippingForm>(key: K, value: ShippingForm[K]) {
     clearError(key)

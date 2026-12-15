@@ -1,4 +1,5 @@
 import type { Availability, ShopItem } from '@/customer/types/storefront'
+import { bakeryDay } from '@/lib/time'
 
 // The Online Shop's rules, as on thebakeryhouse.net.
 
@@ -54,7 +55,7 @@ export function itemLines(item: ShopItem, today: string) {
 
 /** Whether the item can be ordered for that day: enough notice, within its dates, not an excluded weekday or closed day. */
 export function availableOn(item: Availability, day: string, now: Date): boolean {
-  if (day < dayKey(new Date(now.getTime() + item.leadTimeHours * 3_600_000))) return false
+  if (day < bakeryDay(new Date(now.getTime() + item.leadTimeHours * 3_600_000))) return false
   if (item.availableFrom && day < item.availableFrom) return false
   if (item.availableUntil && day > item.availableUntil) return false
   if (item.excludedWeekdays.includes(weekday(day))) return false

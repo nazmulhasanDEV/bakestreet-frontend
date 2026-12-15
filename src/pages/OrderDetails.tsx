@@ -37,6 +37,7 @@ import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { ApiError } from '@/services/http'
 import { DELIVERY_PROVIDERS, ORDER_INSTRUCTIONS_MAX_LENGTH, PROGRESS_STEPS, type Order, type OrderEvent } from '@/types/orders'
+import { atBakery } from '@/lib/time'
 
 const titleDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })
 const pickupDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
@@ -440,7 +441,7 @@ function CancelOrderDialog({ order, open, onOpenChange }: { order: Order; open: 
     >
       <div className="space-y-2 px-6 py-6 text-[15px] text-text-muted">
         <p>
-          {order.customer.name}'s pickup on {pickupDate.format(new Date(order.dueStart))} will move to Canceled orders and its
+          {order.customer.name}'s pickup on {pickupDate.format(atBakery(order.dueStart))} will move to Canceled orders and its
           production progress will be cleared.
         </p>
         {cancel.isError ? (
@@ -512,7 +513,7 @@ export function OrderDetails() {
         ) : null}
         <header>
           <h1 className="text-[clamp(1.375rem,1.2rem+0.8vw,1.75rem)] leading-tight font-bold text-text">
-            {FULFILLMENT_LABELS[order.fulfillment]} Order • {titleDate.format(new Date(order.dueStart)).replace(',', '')}
+            {FULFILLMENT_LABELS[order.fulfillment]} Order • {titleDate.format(atBakery(order.dueStart)).replace(',', '')}
           </h1>
           <p className="mt-1 text-sm text-text-muted">
             Manage all aspects of this order, including communication with customer, payments, add-ons, order updates &amp; more..
@@ -595,7 +596,7 @@ export function OrderDetails() {
                   </>
                 ) : null}
                 <Row label={`${FULFILLMENT_LABELS[order.fulfillment]} date & time`}>
-                  {pickupDate.format(new Date(order.dueStart))} [{lower(formatDueWindow(order))}]
+                  {pickupDate.format(atBakery(order.dueStart))} [{lower(formatDueWindow(order))}]
                 </Row>
               </dl>
             </Section>

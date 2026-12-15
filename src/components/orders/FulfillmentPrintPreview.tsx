@@ -2,6 +2,7 @@ import { FULFILLMENT_LABELS, formatDueDay, formatDueWindow, fulfillmentPlace } f
 import { useCurrentUser } from '@/components/support/useSupport'
 import { PrintPreviewModal, PrintWordmark } from '@/components/ui/PrintPreviewModal'
 import type { Order } from '@/types/orders'
+import { atBakery } from '@/lib/time'
 
 /** Until the API sends the bakery's own logo (CurrentUser.logoUrl). */
 const DEFAULT_LOGO = '/images/home/logo.webp'
@@ -87,7 +88,7 @@ function OrderSlip({ order, logoUrl, businessName }: { order: Order; logoUrl: st
         </div>
         <div>
           <p className={label}>Date &amp; Time</p>
-          <p className="text-base font-bold sm:text-xl">{shortDay.format(new Date(order.dueStart))}</p>
+          <p className="text-base font-bold sm:text-xl">{shortDay.format(atBakery(order.dueStart))}</p>
           <p className="mt-1">{formatDueWindow(order).toLowerCase()}</p>
         </div>
         <img src={logoUrl} alt={businessName} className="size-14 object-contain sm:size-25" />

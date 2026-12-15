@@ -131,7 +131,7 @@ function OptionDialog({
 
   const cents = upchargeType === 'fixed' ? parseFee(amount) : null
   const percent = upchargeType === 'percent' && /^\d+(\.\d{1,2})?$/.test(amount.trim()) ? Number(amount.trim()) : null
-  const nameError = !name.trim() ? 'Name is required.' : name.trim().length > 60 ? 'Keep it under 60 characters.' : taken.includes(name.trim().toLowerCase()) ? `${fieldName} already has this option.` : null
+  const nameError = !name.trim() ? 'Name is required.' : name.trim().length > 80 ? 'Keep it under 80 characters.' : taken.includes(name.trim().toLowerCase()) ? `${fieldName} already has this option.` : null
   const amountError =
     pricing === 'free'
       ? null

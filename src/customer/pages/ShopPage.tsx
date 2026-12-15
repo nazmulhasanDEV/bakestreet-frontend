@@ -6,9 +6,10 @@ import { ArrowLeftIcon, ArrowRightIcon, SearchIcon, ShoppingCartIcon } from '@/c
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ItemCard } from '@/customer/components/shop/ItemCard'
 import { PickDateDialog } from '@/customer/components/shop/PickDateDialog'
-import { availableOn, byRank, dayKey, longDate, matchesSearch, saveDate, savedDate } from '@/customer/lib/shop'
+import { availableOn, byRank, longDate, matchesSearch, saveDate, savedDate } from '@/customer/lib/shop'
 import { storefrontService } from '@/customer/services/storefrontService'
 import type { ShopCategory, ShopItem } from '@/customer/types/storefront'
+import { bakeryDay } from '@/lib/time'
 
 /** Height of the sticky bar (title row + chips), so a section's heading lands just below it. */
 const STICKY_OFFSET = 110
@@ -17,10 +18,10 @@ export function ShopPage() {
   usePageTitle('Shop')
   const shop = useQuery({ queryKey: ['storefront', 'shop'], queryFn: storefrontService.shop, staleTime: 5 * 60_000 })
   const [now] = useState(() => new Date())
-  const today = dayKey(now)
+  const today = bakeryDay(now)
   const items = useMemo(() => shop.data?.items ?? [], [shop.data])
   // The first day anything can be ordered for (the shortest notice), e.g. tomorrow.
-  const earliest = useMemo(() => dayKey(new Date(now.getTime() + Math.min(24, ...items.map((i) => i.leadTimeHours)) * 3_600_000)), [items, now])
+  const earliest = useMemo(() => bakeryDay(new Date(now.getTime() + Math.min(24, ...items.map((i) => i.leadTimeHours)) * 3_600_000)), [items, now])
 
   const navigate = useNavigate()
   const queryClient = useQueryClient()

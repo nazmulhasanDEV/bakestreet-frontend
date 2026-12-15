@@ -16,6 +16,10 @@ export interface CatalogChoice {
   price: Cents
   /** Add-ons only: upcharge as a percent of the chosen size's price (instead of a fixed price). */
   percent?: number
+  /** Add-ons only: what differs with a size (its choice id), another price, or not offered (a single cake's filling). */
+  bySize?: Record<string, { price?: Cents; allow?: false }>
+  /** Sizes only: takes a flavor per layer (or per half), with this many fillings between. Missing = one flavor. */
+  layers?: { mode: 'layer' | 'half'; flavors: number; fillings: number }
 }
 
 export interface CatalogOptionGroup {
@@ -38,6 +42,8 @@ export interface CatalogOptionGroup {
   multiple?: boolean
   /** Shown under the group's title. */
   description?: string
+  /** Asked once per layer (flavor) or between the layers (filling) with sizes that have `layers`. */
+  layered?: 'flavor' | 'filling'
 }
 
 export interface PhotoField {

@@ -110,7 +110,7 @@ export function QuoteDetails() {
                 </button>
               </Tip>
             ) : null}
-            <ShareLinkDialog url={data.shareUrl} open={shareOpen} onOpenChange={setShareOpen} />
+            <ShareLinkDialog url={new URL(data.shareUrl, window.location.origin).href} open={shareOpen} onOpenChange={setShareOpen} />
             {sent ? <EditQuoteDialog quote={quote} sent={sent} open={editOpen} onOpenChange={setEditOpen} /> : null}
             <CustomerChatDialog customer={quote.customer} thread={{ kind: 'quote', id: quote.id }} open={chatOpen} onOpenChange={setChatOpen} />
           </div>

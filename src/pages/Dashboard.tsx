@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ListFilter, MonitorSmartphone, RotateCw, ShoppingBag } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { useCurrentUser } from '@/components/support/useSupport'
 import { Button } from '@/components/ui/Button'
 import { Card, CardLabel } from '@/components/ui/Card'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -10,6 +11,7 @@ import { formatMoney, percentOf } from '@/lib/money'
 import { dashboardService } from '@/services/dashboardService'
 import type { Breakdown, StationSummary } from '@/types/dashboard'
 import type { Cents } from '@/types/domain'
+import { atBakery } from '@/lib/time'
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
   weekday: 'long',
@@ -175,13 +177,14 @@ export function Dashboard() {
   const isLoading = isFetching
   const refresh = () => void refetch()
 
+  const { data: user } = useCurrentUser()
   return (
     <div className="w-full">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(1.125rem,1rem+0.5vw,1.25rem)] font-bold text-text">Hi George!</h1>
+          <h1 className="text-[clamp(1.125rem,1rem+0.5vw,1.25rem)] font-bold text-text">Hi{user ? ` ${user.name.split(' ')[0]}` : ''}!</h1>
           <p className="mt-1 text-sm text-text-muted">
-            {dateFormatter.format(new Date())} · {!data ? 'Loading…' : isLoading ? 'Updating…' : `Updated ${updatedLabel}`}
+            {dateFormatter.format(atBakery())} · {!data ? 'Loading…' : isLoading ? 'Updating…' : `Updated ${updatedLabel}`}
           </p>
         </div>
         <button

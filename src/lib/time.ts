@@ -5,7 +5,7 @@ const dayFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nu
 
 /** "02:19 PM" */
 export function formatClock(iso: string): string {
-  return clockFormatter.format(new Date(iso))
+  return clockFormatter.format(atBakery(iso))
 }
 
 /** "Just now", "27 mins ago", "3 hours ago", "Sep 24" */
@@ -15,7 +15,7 @@ export function formatRelative(iso: string, now: number): string {
   if (minutes < 60) return `${minutes} ${minutes === 1 ? 'min' : 'mins'} ago`
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
-  return dayFormatter.format(new Date(iso))
+  return dayFormatter.format(atBakery(iso))
 }
 
 /** Current time, re-read every `intervalMs` so relative labels stay fresh. */
@@ -41,8 +41,10 @@ export function validDay(value: string | null): string | null {
   return !Number.isNaN(date.getTime()) && dayKeyOf(date) === value ? value : null
 }
 
-/** The bakery's own time zone: reports cut their days here, wherever the viewer is. */
-export const BAKERY_TIME_ZONE = 'America/New_York'
+/** The demo orders of the mock API are dated on the viewer's own clock; the real bakery's are on its own. */
+const demoOrders = import.meta.env.VITE_USE_MOCKS === 'true' && !(import.meta.env.VITE_REAL_API ?? '').split(',').some((a: string) => a.trim() === 'orders')
+/** The bakery's own time zone: "today", pickup times and reports follow it, wherever the viewer is. */
+export const BAKERY_TIME_ZONE = demoOrders ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'America/New_York'
 const bakeryDayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: BAKERY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
 
 /** The bakery's calendar day of a moment (now by default), YYYY-MM-DD. */
@@ -62,6 +64,14 @@ const bakeryMinuteFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: BAKER
 /** A moment on the bakery's clock as YYYY-MM-DDTHH:mm (now by default): sorts, and fits a date-and-time box. */
 export function bakeryMinute(at: string | Date = new Date()): string {
   return `${bakeryDay(at)}T${bakeryMinuteFormatter.format(new Date(at))}`
+}
+
+/**
+ * A moment (now by default) as a Date that *reads* the bakery's clock: getHours(), getDate() and formatters without a
+ * time zone give the bakery's hour and day. Only for showing; never send it or compare it with a real moment.
+ */
+export function atBakery(at: string | Date = new Date()): Date {
+  return new Date(bakeryMinute(at))
 }
 
 /** A real YYYY-MM-DDTHH:mm, or null. */

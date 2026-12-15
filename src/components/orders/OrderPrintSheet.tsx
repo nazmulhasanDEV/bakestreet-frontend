@@ -5,6 +5,7 @@ import { formatDueWindow, initials } from '@/components/orders/format'
 import { useCurrentUser } from '@/components/support/useSupport'
 import { APP_NAME } from '@/lib/nav'
 import type { Order, OrderItem, PrintLayout } from '@/types/orders'
+import { atBakery } from '@/lib/time'
 
 const dayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -20,7 +21,7 @@ function PageHeader({ order, staff }: { order: Order; staff: string }) {
         <p>{order.customer.phone}</p>
       </div>
       <div className="w-36">
-        <p className="font-semibold">{dayFormatter.format(new Date(order.dueStart))}</p>
+        <p className="font-semibold">{dayFormatter.format(atBakery(order.dueStart))}</p>
         <p>{titleCaseWindow(order)}</p>
       </div>
       <div className="flex-1">
@@ -105,7 +106,7 @@ function Page({ order, items, staff, last }: { order: Order; items: OrderItem[];
         </tbody>
       </table>
       <footer className="mt-auto border-t border-border pt-2 text-center text-[9px] tracking-wider text-text-muted uppercase">
-        {order.customer.name} • {dayFormatter.format(new Date(order.dueStart))} [{formatDueWindow(order)}] • {order.fulfillment}
+        {order.customer.name} • {dayFormatter.format(atBakery(order.dueStart))} [{formatDueWindow(order)}] • {order.fulfillment}
       </footer>
     </section>
   )

@@ -29,6 +29,7 @@ export default function DevPanel() {
   }
 
   async function reset() {
+    if (usesRealApi && !window.confirm('This empties the whole backend database (items, orders, quotes, customers, logins) and puts the demo data back. Continue?')) return
     resetDb()
     setResetError(null)
     // Areas on the real backend keep their data there; reset that too.

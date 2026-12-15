@@ -1,12 +1,15 @@
 import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
 import { findCatalogItem } from '@/mocks/catalogStore'
+import { withPremiums } from '@/mocks/premiums'
 import { STORES } from '@/mocks/data/orders'
 import { dayKey, parseDay } from '@/mocks/handlers/orders'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
 import { BRAND_LABELS, DECLINE_LAST4, resolveCustomer } from '@/mocks/handlers/quickCharge'
 import { storedPhone } from '@/mocks/phone'
 import { errorResponse, simulateNetwork } from '@/mocks/utils'
+import { choicePrice, layerParts, offeredChoices } from '@/lib/optionPricing'
+import type { CatalogChoice } from '@/types/catalog'
 import { MAX_ORDER_LINES, type CreateOrderRequest, type CreateOrderResponse } from '@/types/itemizedOrders'
 import { DELIVERY_FEE_MAX, DELIVERY_PROVIDERS, PICKUP_HOURS, type Order, type OrderItem, type OrderPayment } from '@/types/orders'
 import { SALES_TAX_RATE } from '@/types/quickCharge'
@@ -20,40 +23,54 @@ const isInt = (n: unknown, min: number, max: number): n is number => Number.isIn
 function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
   const n = `Item ${index + 1}`
   if (line?.itemId === 'custom') return priceCustomLine(line, n)
-  const item = findCatalogItem(line?.itemId)
+  const found = findCatalogItem(line?.itemId)
+  const item = found && withPremiums(found)
   if (!item) return `${n} is no longer in the catalog. Remove it and add it again.`
   if (!isInt(line.quantity, 1, 999)) return `${item.name}: enter a quantity from 1 to 999.`
   if (!Array.isArray(line.options) || line.options.some((o) => !item.optionGroups.some((g) => g.id === o?.groupId))) return `${item.name}: choose an option in every section.`
 
   let unit = 0
-  // The size's price, for add-ons priced as a percent of it (the base group always comes first).
+  // The size and its price, for what add-ons cost with it (the base group always comes first).
+  let size: CatalogChoice | null = null
   let basePrice = 0
   const options: OrderItem['options'] = []
   for (const group of item.optionGroups) {
-    const picked = line.options.find((o) => o.groupId === group.id)
+    const what = group.name.toLowerCase()
+    const offered = offeredChoices(group, size)
+    // Not offered with this size (a single cake's filling).
+    if (group.choices.length && !offered.length) continue
+    const parts = layerParts(group, size)
+    const picked = line.options.filter((o) => o.groupId === group.id)
     // Optional groups (added with "Field is Required" off) may be skipped.
-    if (!picked) {
+    if (!picked.length) {
       if (group.required === false) continue
-      return `${item.name}: choose a ${group.name.toLowerCase()}.`
+      return `${item.name}: choose a ${what}.`
     }
-    if (picked.choiceId === null) {
-      // CUSTOM: the cashier's own name and price.
-      const name = typeof picked.name === 'string' ? picked.name.trim() : ''
-      if (!group.allowCustom) return `${item.name}: ${group.name} can't be custom.`
-      if (!name || name.length > 40) return `${item.name}: enter the custom ${group.name.toLowerCase()} (up to 40 characters).`
-      // The surcharge is optional: a custom choice with none costs nothing extra (even a custom size).
-      if (!isInt(picked.price, 0, MAX_CUSTOM_PRICE)) return `${item.name}: enter a valid surcharge for the custom ${group.name.toLowerCase()}.`
-      unit += picked.price
-      if (group.kind === 'base') basePrice = picked.price
-      options.push({ label: group.name, value: name, priceDelta: picked.price })
-    } else {
-      const choice = group.choices.find((c) => c.id === picked.choiceId)
-      if (!choice) return `${item.name}: that ${group.name.toLowerCase()} is no longer available.`
-      const price = choice.percent ? Math.round((basePrice * choice.percent) / 100) : choice.price
-      unit += price
-      if (group.kind === 'base') basePrice = price
-      options.push({ label: group.name, value: choice.name, priceDelta: price })
+    if (picked.length !== parts.length) return `${item.name}: choose ${parts.length > 1 ? `${parts.length} ${what}s` : `one ${what}`}.`
+    const names: string[] = []
+    let price = 0
+    for (const [n, pick] of picked.entries()) {
+      let name: string
+      if (pick.choiceId === null) {
+        // CUSTOM: the cashier's own name and price.
+        name = typeof pick.name === 'string' ? pick.name.trim() : ''
+        if (!group.allowCustom) return `${item.name}: ${group.name} can't be custom.`
+        if (!name || name.length > 40) return `${item.name}: enter the custom ${what} (up to 40 characters).`
+        // The surcharge is optional: a custom choice with none costs nothing extra (even a custom size).
+        if (!isInt(pick.price, 0, MAX_CUSTOM_PRICE)) return `${item.name}: enter a valid surcharge for the custom ${what}.`
+        price += pick.price
+      } else {
+        const choice = offered.find((c) => c.id === pick.choiceId)
+        if (!choice) return `${item.name}: that ${what} is no longer available.`
+        name = choice.name
+        price += choicePrice(choice, size, basePrice) ?? 0
+        if (group.kind === 'base') size = choice
+      }
+      names.push(parts[n] ? `${parts[n]}: ${name}` : name)
     }
+    unit += price
+    if (group.kind === 'base') basePrice = price
+    options.push({ label: group.name, value: names.join(', '), priceDelta: price })
   }
 
   const request = line.notes?.specialRequest?.trim() ?? ''

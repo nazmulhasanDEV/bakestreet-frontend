@@ -8,7 +8,7 @@ import { OrdersFeed } from '@/components/orders/OrderResults'
 import { useRangeDays } from '@/components/orders/useOrders'
 import { Button } from '@/components/ui/Button'
 import { formatDollars } from '@/lib/money'
-import { dayKeyOf, validDay } from '@/lib/time'
+import { dayKeyOf, validDay, bakeryDay } from '@/lib/time'
 import { useUpdateParams } from '@/lib/useUpdateParams'
 import type { OrderFilters } from '@/types/orders'
 
@@ -21,7 +21,7 @@ const dayTitle = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'sh
 export function Calendar() {
   const [params] = useSearchParams()
   const ordersRef = useRef<HTMLHeadingElement>(null)
-  const today = dayKeyOf(new Date())
+  const today = bakeryDay()
   const selected = validDay(params.get('date')) ?? today
   const monthKey = (validDay(`${params.get('month')}-01`) ?? `${selected.slice(0, 7)}-01`).slice(0, 7)
   const storeParam = params.get('store') ?? ''

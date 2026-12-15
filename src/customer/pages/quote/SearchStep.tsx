@@ -7,9 +7,9 @@ import { useQuoteFlow } from '@/customer/components/quote/quoteFlow'
 import { usePhotoPicker } from '@/customer/components/quote/usePhotoPicker'
 import { ItemCard } from '@/customer/components/shop/ItemCard'
 import { keywordFromParam, searchPath, UPLOAD_MAX } from '@/customer/lib/quote'
-import { dayKey } from '@/customer/lib/shop'
 import { storefrontService } from '@/customer/services/storefrontService'
 import type { Design } from '@/customer/types/storefront'
+import { bakeryDay } from '@/lib/time'
 
 /**
  * /get-quote/search?keyword=…&occasion=…&lifestage=… — the theme box (with UPLOAD PHOTO(S)), related themes,
@@ -22,7 +22,7 @@ export function SearchStep() {
   const keyword = keywordFromParam(params.get('keyword')).trim()
   const occasion = params.get('occasion') ?? ''
   const lifestage = params.get('lifestage') ?? ''
-  const [today] = useState(() => dayKey(new Date()))
+  const [today] = useState(() => bakeryDay())
   const results = useQuery({
     queryKey: ['storefront', 'designs', keyword, occasion],
     queryFn: () => storefrontService.searchDesigns(keyword, occasion),

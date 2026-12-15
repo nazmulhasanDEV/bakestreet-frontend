@@ -17,7 +17,7 @@ export const allowed = (option: ItemOption, size: ItemOption | null) => !size ||
 export function optionAmount(option: ItemOption, size: ItemOption | null): number {
   const sizePrice = size?.price && 'amount' in size.price ? size.price.amount : 0
   const special = size ? option.overrides?.[size.name]?.amount : undefined
-  if (special) return special
+  if (special !== undefined) return special
   if (!option.price) return 0
   return 'amount' in option.price ? option.price.amount : Math.round(sizePrice * option.price.factor)
 }

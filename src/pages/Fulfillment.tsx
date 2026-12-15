@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/Button'
 import { iconButton, Tip } from '@/components/ui/DetailSection'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
-import { dayKeyOf, validDay } from '@/lib/time'
+import { validDay, bakeryDay } from '@/lib/time'
 import { useOverlayParam } from '@/lib/useOverlayParam'
 import { useUpdateParams } from '@/lib/useUpdateParams'
 import { ApiError } from '@/services/http'
@@ -24,7 +24,7 @@ import type { Fulfillment as FulfillmentType, Order, OrderFilters } from '@/type
  */
 export function Fulfillment() {
   const [params] = useSearchParams()
-  const today = dayKeyOf(new Date())
+  const today = bakeryDay()
   const from = validDay(params.get('from')) ?? today
   const to = validDay(params.get('to')) ?? from
   const fulfillmentParam = params.get('fulfillment') ?? ''

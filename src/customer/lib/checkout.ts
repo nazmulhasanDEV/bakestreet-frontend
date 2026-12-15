@@ -1,12 +1,13 @@
-import { availableOn, dayKey, weekday } from '@/customer/lib/shop'
+import { availableOn, weekday } from '@/customer/lib/shop'
 import type { CartLine, Location } from '@/customer/types/storefront'
+import { bakeryDay } from '@/lib/time'
 
 // The checkout's rules (thebakeryhouse.net /cart/{id}). Shared by the page and the mock API.
 
 /** The first day the whole cart can be ready: the longest notice among its items (at least tomorrow). */
 export function earliestDay(lines: CartLine[], now: Date): string {
   const hours = Math.max(24, ...lines.map((l) => l.availability.leadTimeHours))
-  return dayKey(new Date(now.getTime() + hours * 3_600_000))
+  return bakeryDay(new Date(now.getTime() + hours * 3_600_000))
 }
 
 /** A day can be picked only when every item in the cart can be made for it. */

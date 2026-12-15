@@ -10,10 +10,11 @@ import { PhotoField } from '@/customer/components/item/PhotoField'
 import { Slider } from '@/customer/components/ui/Slider'
 import { cn } from '@/lib/cn'
 import { allowed, layering, optionAmount, priceLine, priceSuffix, sizeField, sizeOption, visibleFields } from '@/customer/lib/item'
-import { dayKey, formatPrice, shortDate } from '@/customer/lib/shop'
+import { formatPrice, shortDate } from '@/customer/lib/shop'
 import { ApiError } from '@/services/http'
 import { storefrontService } from '@/customer/services/storefrontService'
 import type { ItemDetail, ItemField } from '@/customer/types/storefront'
+import { bakeryDay } from '@/lib/time'
 
 /** /shop/{category}/{name}-{id}: the id is the part after the last "-". */
 const idFromSlug = (slug: string) => slug.slice(slug.lastIndexOf('-') + 1)
@@ -128,7 +129,7 @@ function ItemView({ item }: { item: ItemDetail }) {
     add.mutate()
   }
 
-  const [today] = useState(() => dayKey(new Date()))
+  const [today] = useState(() => bakeryDay())
   const notices = availabilityNotices(item, today)
   const layerChoice = priced.choices.find((c) => c.field === 'flavor')
   const fillingChoice = priced.choices.find((c) => c.field === 'filling')

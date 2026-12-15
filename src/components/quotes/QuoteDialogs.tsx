@@ -6,7 +6,7 @@ import { parseFee } from '@/components/quick-charge/types'
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
-import { dayKeyOf } from '@/lib/time'
+import { bakeryDay } from '@/lib/time'
 import { ApiError } from '@/services/http'
 import { quoteService } from '@/services/quoteService'
 import type { QuoteRequest, SentQuote } from '@/types/quotes'
@@ -86,13 +86,13 @@ function EditQuoteForm({ quote, sent, onDone }: { quote: QuoteRequest; sent: Sen
   const id = useId()
   const saved = useQuoteSaved(quote.id)
   const [rows, setRows] = useState<Row[]>(() => sent.items.map((it) => ({ key: key(), id: it.id, name: it.name, quantity: String(it.quantity), price: (it.unitPrice / 100).toFixed(2) })))
-  const [date, setDate] = useState(() => dayKeyOf(new Date(quote.eventDate)))
+  const [date, setDate] = useState(() => bakeryDay(quote.eventDate))
   const [pickup, setPickup] = useState(sent.pickup)
   const [delivery, setDelivery] = useState(sent.delivery)
   const [touched, setTouched] = useState(false)
   const save = useMutation({ mutationFn: (body: Parameters<typeof quoteService.update>[1]) => quoteService.update(quote.id, body), onSuccess: (r) => (saved(r), onDone()) })
 
-  const today = dayKeyOf(new Date())
+  const today = bakeryDay()
   const parsed = rows.map((r) => ({ ...r, qty: /^\d+$/.test(r.quantity) ? Number(r.quantity) : NaN, cents: parseFee(r.price) }))
   const rowError = (r: (typeof parsed)[number]) =>
     !r.name.trim() ? 'Name the item.' : !(r.qty >= 1 && r.qty <= 99) ? 'Quantity 1–99.' : r.cents === null || r.cents < 1 || r.cents > 1_000_000 ? 'Price $0.01–$10,000.' : null

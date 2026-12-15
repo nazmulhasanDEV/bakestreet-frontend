@@ -14,10 +14,11 @@ import { OutlinedText } from '@/customer/components/item/OutlinedText'
 import { ErrorAlert } from '@/customer/components/ui/ErrorAlert'
 import { cn } from '@/lib/cn'
 import { cartAvailableOn, cartTotal, contactProblems, DEPOSIT_RATE, depositAllowed, earliestDay, phoneE164, timeSlots } from '@/customer/lib/checkout'
-import { dayKey, formatPrice } from '@/customer/lib/shop'
+import { formatPrice } from '@/customer/lib/shop'
 import { ApiError } from '@/services/http'
 import { storefrontService } from '@/customer/services/storefrontService'
 import type { Cart, CartLine } from '@/customer/types/storefront'
+import { bakeryDay } from '@/lib/time'
 
 /** /cart/{id}: "Checkout — Choose options below & pay to confirm your order". */
 export function CheckoutPage() {
@@ -74,7 +75,7 @@ function CheckoutForm({ cart }: { cart: Cart }) {
   const queryClient = useQueryClient()
   const stores = useHome().data?.locations ?? []
   const [now] = useState(() => new Date())
-  const today = dayKey(now)
+  const today = bakeryDay(now)
   const earliest = earliestDay(cart.lines, now)
 
   const [storeId, setStoreId] = useState<string | null>(null)
@@ -124,7 +125,7 @@ function CheckoutForm({ cart }: { cart: Cart }) {
       }),
     onSuccess: (order) => {
       queryClient.setQueryData(['storefront', 'cart'], { id: '', lines: [], count: 0 })
-      void queryClient.invalidateQueries({ queryKey: ['storefront', 'cart'] })
+      void queryClient.invalidateQueries({ queryKey: ['storefront', 'cart'], exact: true })
       navigate(`/order/${order.orderId}`, { state: order })
     },
   })

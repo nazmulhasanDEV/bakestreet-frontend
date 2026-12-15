@@ -4,6 +4,7 @@ import { formatMoney } from '@/lib/money'
 import type { Cents } from '@/types/domain'
 import { DELIVERY_FEE_MAX, type DeliveryProvider } from '@/types/orders'
 import { SALES_TAX_RATE } from '@/types/quickCharge'
+import { bakeryDay } from '@/lib/time'
 
 // The invoice being built on /create. Kept in sessionStorage so the item screens and a refresh don't lose it.
 
@@ -13,7 +14,7 @@ export interface InvoiceLine {
   name: string
   imageUrl: string | null
   quantity: number
-  /** One choice per option group (Size, Flavor…), in the item's order. */
+  /** The choices (Size, Flavor…) in the item's order: one per option group, or one per layer (flavors of a double cake). */
   options: LineOption[]
   /** From the item's Notes tab; empty strings when not filled in. */
   notes: LineNotes
@@ -31,6 +32,8 @@ export interface LineOption {
   groupId: string
   /** "Size", "Flavor" */
   groupName: string
+  /** Which layer of the cake: "Layer-1", "Filling 2". */
+  part?: string
   /** null for one typed in with "CUSTOM · Enter …". */
   choiceId: string | null
   name: string
@@ -189,13 +192,11 @@ export function draftTotals(draft: Pick<InvoiceDraft, 'lines' | 'shipping'>) {
   return { subtotal, tax, delivery, discount: 0, total }
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Everything Send Invoice needs before it can go out. */
 /** `forCharge`: charging now needs no contact details (walk-ins are fine); sending an invoice does. */
-export function validateInvoice(draft: InvoiceDraft, { forCharge = false } = {}, today = localDay(new Date())): Record<string, string> {
+export function validateInvoice(draft: InvoiceDraft, { forCharge = false } = {}, today = bakeryDay()): Record<string, string> {
   const errors: Record<string, string> = { ...customerErrors(draft.customer) }
   const c = draft.customer
   if (!forCharge && !c.phone && !c.email.trim()) errors.contact = 'Add a phone number or email so the customer gets the invoice.'

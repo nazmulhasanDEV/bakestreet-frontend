@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { CUSTOM_ITEM_TAGS, ITEM_TYPES } from '@/mocks/data/catalog'
 import { catalogCategories, catalogItems, findCatalogItem } from '@/mocks/catalogStore'
+import { withPremiums } from '@/mocks/premiums'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import { itemVariant, type CatalogVariantsResponse, type ItemVariant } from '@/lib/itemVariants'
 import type { CatalogCategoriesResponse, CatalogItemResponse, CatalogItemsResponse, CatalogItemTypesResponse, CustomItemTagsResponse } from '@/types/catalog'
@@ -34,7 +35,7 @@ export const catalogHandlers = [
       ? []
       : catalogItems().filter((i) => (!categoryId || i.categoryId === categoryId) && wordStartsWith(i.name, q))
     matches.sort(byName)
-    return HttpResponse.json<CatalogItemsResponse>({ items: matches.slice(0, MAX_ITEMS), total: matches.length })
+    return HttpResponse.json<CatalogItemsResponse>({ items: matches.slice(0, MAX_ITEMS).map(withPremiums), total: matches.length })
   }),
 
   http.get('/api/catalog/items/:id', async ({ params }) => {
@@ -42,7 +43,7 @@ export const catalogHandlers = [
     if (failure) return failure
     const item = findCatalogItem(params.id)
     if (!item) return errorResponse(404, 'This item is no longer in the catalog.')
-    return HttpResponse.json<CatalogItemResponse>({ item })
+    return HttpResponse.json<CatalogItemResponse>({ item: withPremiums(item) })
   }),
 
   http.get('/api/catalog/item-types', async () => {

@@ -16,6 +16,8 @@ const queryClient = new QueryClient({
 
 async function enableMocks() {
   if (import.meta.env.VITE_USE_MOCKS !== 'true') return
+  const { REAL_AREAS } = await import('@/mocks/realApi')
+  if (REAL_AREAS.has('storefront')) return
   const { worker } = await import('@/customer/mocks/browser')
   await worker.start({ onUnhandledRequest: 'bypass', quiet: true })
 }

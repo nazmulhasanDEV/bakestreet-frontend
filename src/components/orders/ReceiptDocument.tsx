@@ -3,6 +3,7 @@ import { FULFILLMENT_LABELS, formatDueWindow } from '@/components/orders/format'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import type { Order, OrderItem, StorePolicy } from '@/types/orders'
+import { atBakery } from '@/lib/time'
 
 const placedFormatter = new Intl.DateTimeFormat('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' })
 const placedTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
@@ -49,7 +50,7 @@ interface ReceiptDocumentProps {
 export function ReceiptDocument({ order, businessName, policy }: ReceiptDocumentProps) {
   const paid = order.payments.reduce((s, p) => s + p.amount, 0)
   const totalDue = order.total + order.tip
-  const placed = new Date(order.createdAt)
+  const placed = atBakery(order.createdAt)
 
   return (
     <article className="text-text" aria-label={`Receipt for ${order.customer.name}`}>
@@ -88,7 +89,7 @@ export function ReceiptDocument({ order, businessName, policy }: ReceiptDocument
 
       <Row label={order.fulfillment === 'pickup' ? 'Store Pickup' : FULFILLMENT_LABELS[order.fulfillment]} amount={formatMoney(order.delivery?.fee ?? 0)}>
         <p className="mt-2 text-sm leading-6">
-          {pickupFormatter.format(new Date(order.dueStart))} • {formatDueWindow(order).toLowerCase()}
+          {pickupFormatter.format(atBakery(order.dueStart))} • {formatDueWindow(order).toLowerCase()}
         </p>
         <p className="text-sm leading-6">
           {order.fulfillment === 'delivery' && order.delivery
