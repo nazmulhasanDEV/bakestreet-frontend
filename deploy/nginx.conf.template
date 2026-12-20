@@ -1,0 +1,63 @@
+# One address for everything: the browser only ever talks to this site, and /api goes on to the backend from here.
+# Logins (cookies) and photo links need that. ${...} values come from the environment.
+
+# The visitor's own address, for the backend's login limits. App Platform sets do-connecting-ip.
+map $http_do_connecting_ip $visitor_ip {
+    ""      $remote_addr;
+    default $http_do_connecting_ip;
+}
+
+# Built files have a new name whenever they change; pages must always be fresh.
+map $uri $cache_rule {
+    ~^/assets/  "public, max-age=31536000, immutable";
+    ~^/images/  "public, max-age=86400";
+    default     "no-cache";
+}
+
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    server_tokens off;
+    absolute_redirect off;
+    # Photos and attachments are at most 3 MB each.
+    client_max_body_size 12m;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    add_header Cache-Control $cache_rule;
+    add_header X-Robots-Tag "${ROBOTS}";
+    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options SAMEORIGIN;
+    add_header Referrer-Policy strict-origin-when-cross-origin;
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok";
+    }
+
+    location /api/ {
+        proxy_pass ${API_ORIGIN};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 4;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        # The backend answers only requests that carry this, so nobody can go around the website.
+        proxy_set_header X-Proxy-Secret "${PROXY_SECRET}";
+        proxy_set_header X-Visitor-IP $visitor_ip;
+        proxy_set_header X-Site-Host $http_host;
+        proxy_read_timeout 60s;
+        # Keep the backend's own caching headers.
+        add_header X-Robots-Tag noindex;
+        add_header X-Content-Type-Options nosniff;
+    }
+
+    # A missing file is a 404; any other address is a page of the app.
+    location /assets/ { try_files $uri =404; }
+    location /images/ { try_files $uri =404; }
+    location / { try_files $uri /index.html; }
+}
