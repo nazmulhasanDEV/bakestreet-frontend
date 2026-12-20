@@ -1,0 +1,29 @@
+# DigitalOcean App Platform: the website and staff admin (see DEPLOY.md in backend.app).
+name: bakery-house
+region: nyc
+services:
+  - name: web
+    github:
+      repo: nazmulhasanDEV/bakestreet-frontend
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    envs:
+      # The backend server's address, no slash at the end.
+      - key: API_ORIGIN
+        scope: RUN_TIME
+        value: https://CHANGE-ME
+      # Same value as on the backend server. Fill it in on DigitalOcean only, never in this file.
+      - key: PROXY_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: CHANGE-ME
+      # noindex = keep out of Google (test site); all = the real site.
+      - key: ROBOTS
+        scope: RUN_TIME
+        value: noindex
