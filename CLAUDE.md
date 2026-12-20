@@ -1,3 +1,7 @@
+# Two areas in one app
+- `src/customer/` is the public customer website (`/`); the rest of `src/` is the staff admin (`/admin`). See README.md.
+- Each has its own styles, components, services and mocks: never mix them. The UI and breakpoint rules below are the admin's; the customer site copies thebakeryhouse.net.
+
 # UI/UX rules
 ## Don't keep unnecessary extra space in left, and right side for desktop
 ## Scope: stay confined to the screenshot

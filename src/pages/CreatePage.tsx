@@ -5,7 +5,7 @@ import { ArrowLeft, Pencil, Plus, ShoppingBag } from 'lucide-react'
 import { ItemOptions } from '@/components/invoice/ItemOptions'
 import { ItemPicker } from '@/components/invoice/ItemPicker'
 import { CustomerSection, PaymentSummary, PaymentTabs, ShippingSection } from '@/components/invoice/InvoiceForm'
-import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LastPick } from '@/components/invoice/draft'
+import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LineOption, type LastPick } from '@/components/invoice/draft'
 import { CustomItemScreen } from '@/components/invoice/CustomItemScreen'
 import { useCreateOrder } from '@/components/invoice/useCreateOrder'
 import { useCatalogCategories } from '@/components/invoice/useCatalog'
@@ -36,6 +36,18 @@ const MODES = {
 
 export type CreateMode = keyof typeof MODES
 
+/** One row per option group, as the saved order has them: a double cake's flavors read "Layer-1: Carrot, Layer-2: Lemon". */
+function choiceRows(options: LineOption[]): { label: string; value: string; priceDelta: number }[] {
+  const rows = new Map<string, { label: string; value: string; priceDelta: number }>()
+  for (const o of options) {
+    const value = o.part ? `${o.part}: ${o.name}` : o.name
+    const row = rows.get(o.groupId)
+    if (row) rows.set(o.groupId, { ...row, value: `${row.value}, ${value}`, priceDelta: row.priceDelta + o.price })
+    else rows.set(o.groupId, { label: o.groupName, value, priceDelta: o.price })
+  }
+  return [...rows.values()]
+}
+
 /** A cart line in the shape the order item row already renders. */
 function asOrderItem(line: InvoiceLine): OrderItem {
   return {
@@ -45,7 +57,7 @@ function asOrderItem(line: InvoiceLine): OrderItem {
     unitPrice: unitPrice(line),
     imageUrl: line.imageUrl,
     options: [
-      ...line.options.map((o) => ({ label: o.groupName, value: o.name, priceDelta: o.price })),
+      ...choiceRows(line.options),
       // Custom items call it "Notes" (shown to the customer) and carry tags.
       ...(line.notes.specialRequest ? [{ label: line.custom ? 'Notes' : 'Special Request', value: line.notes.specialRequest }] : []),
       ...(line.custom?.tags.length ? [{ label: 'Tags', value: line.custom.tags.join(', ') }] : []),

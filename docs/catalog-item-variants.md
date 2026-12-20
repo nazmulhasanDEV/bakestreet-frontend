@@ -46,7 +46,10 @@ CatalogItem {
                          // 'addon' = choice adds to it (0 = no extra)
     allowCustom,         // shows "CUSTOM · Enter {name}" (cashier types name + price)
     defaultChoiceId,     // preselected choice or null
-    choices: [{ id, name, price, description? }],
+    choices: [{ id, name, price, description?,
+                bySize?,          // add-ons: { [size choice id]: { price } | { allow: false } }: another price, or not offered
+                layers? }],       // sizes: { mode: 'layer' | 'half', flavors, fillings }
+    layered?,            // 'flavor' | 'filling': asked once per layer with sizes that have `layers`
   }],
   noteFields: ('specialRequest' | 'inscription')[],   // [] = no NOTES tab
   photoField: { label, hint, maxPhotos, required } | null,
@@ -56,7 +59,9 @@ CatalogItem {
 Rules the frontend relies on:
 
 - One choice is **required from every group**; Save / ✓ / CONTINUE stay disabled until each group is answered (and the photo, when `required`).
-- Line price = `base` choice price + every `addon` choice price.
+- Line price = `base` choice price + every `addon` choice price **with that size** (`bySize` wins over `price` / `percent`; see `src/lib/optionPricing.ts`).
+- **Premium flavors, fillings and icings** follow the bakery's price tables (client PDFs, Dec 2026): a single takes 1 flavor and no filling, a double 2 flavors + 1 filling, a triple 3 + 2, each premium one charged; tiered cakes pick once. `bySize`, `layers` and `layered` come from those tables: `backend.app/app/modules/catalog/premiums.py` (rules explained there), mock copy `src/mocks/premiums.ts`.
+- A double's two flavors are sent as two `options` entries with the same `groupId`, in layer order.
 - **CUSTOM** opens an "Add Custom {group}" dialog: a name plus an optional surcharge ("Add Surcharge" → Amount). No surcharge = $0, for every group — even a custom Size. The custom value then replaces the CUSTOM tile. Reference: **Carrot Cake (Contains Nuts)** in Cakes.
 - A group with `required: false` (made with **Add Field** → "Field is Required" off) can be skipped; it is shown as "Select X (optional)" with a Clear link, is never preselected, and is simply missing from the order line. `multiple: true` is stored but the item screen still takes one choice.
 - **Catalog → Add Item → Fields** creates: selection fields → `addon` option groups; a Photo field → `photoField`; Inscription / Notes text fields → `noteFields` (Notes = `specialRequest`). See `NewItemField` in `src/types/catalog.ts`.

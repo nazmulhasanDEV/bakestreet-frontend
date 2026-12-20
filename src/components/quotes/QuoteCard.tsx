@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { QUOTE_RESPONSE_HOURS, type QuoteRequest } from '@/types/quotes'
 import { initials } from '@/lib/initials'
+import { atBakery } from '@/lib/time'
 
 const eventDay = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' })
 
@@ -69,7 +70,7 @@ export function QuotePhotos({ quote, large }: { quote: QuoteRequest; large?: boo
             <div id="print-root" className="bg-surface p-6 font-sans text-text">
               <h1 className="text-lg font-semibold">{quote.customer.name}</h1>
               <p className="text-sm text-text-muted">
-                Quote #{quote.number} · {eventDay.format(new Date(quote.eventDate))} · {count} {count === 1 ? 'photo' : 'photos'}
+                Quote #{quote.number} · {eventDay.format(atBakery(quote.eventDate))} · {count} {count === 1 ? 'photo' : 'photos'}
               </p>
               <div className="mt-4 grid grid-cols-2 gap-4">
                 {quote.photos.map((url, i) => (
@@ -131,7 +132,7 @@ export function QuoteCard({ quote, now }: { quote: QuoteRequest; now: number }) 
                 </Link>
               )}
             </h3>
-            <Line icon={<CalendarDays size={16} />}>{eventDay.format(new Date(quote.eventDate))}</Line>
+            <Line icon={<CalendarDays size={16} />}>{eventDay.format(atBakery(quote.eventDate))}</Line>
             {sent ? (
               <>
                 <Line icon={<ReceiptText size={16} />}>

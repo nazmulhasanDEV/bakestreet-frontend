@@ -12,6 +12,7 @@ import { formatMoney } from '@/lib/money'
 import { ApiError } from '@/services/http'
 import { quoteService } from '@/services/quoteService'
 import { PRODUCTION_NOTES_MAX_LENGTH, type QuoteRequest, type SentQuote } from '@/types/quotes'
+import { atBakery } from '@/lib/time'
 
 const eventDay = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' })
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' })
@@ -57,7 +58,7 @@ export function RequestCard({ quote }: { quote: QuoteRequest }) {
       <div className="space-y-3 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-text">Custom Order</h2>
         <div className="space-y-2.5">
-          <Fact icon={<CalendarDays size={18} />}>{eventDay.format(new Date(quote.eventDate))}</Fact>
+          <Fact icon={<CalendarDays size={18} />}>{eventDay.format(atBakery(quote.eventDate))}</Fact>
           <Fact icon={<ShoppingBag size={18} />}>{quote.servings} servings</Fact>
           <Fact icon={<MapPin size={18} />}>{quote.location}</Fact>
           <Fact icon={<BadgeDollarSign size={18} />}>{formatMoney(quote.budget).replace(/\.00$/, '')} budget</Fact>
@@ -72,7 +73,7 @@ export function RequestCard({ quote }: { quote: QuoteRequest }) {
 
 /** What the bakery quoted: the items, then the day and how it can be received. */
 export function QuotedItems({ sent, eventDate }: { sent: SentQuote; eventDate: string }) {
-  const day = new Date(eventDate)
+  const day = atBakery(eventDate)
   return (
     <div className="rounded bg-surface">
       <ul aria-label="Quoted items">
@@ -237,7 +238,7 @@ function Entry({ avatar, at, children }: { avatar: ReactNode; at: string; childr
       <span className="relative">{avatar}</span>
       <div className="min-w-0 rounded bg-bg p-3 sm:p-4">
         <p className="text-xs tracking-widest text-text uppercase">
-          <time dateTime={at}>{stamp.format(new Date(at))}</time>
+          <time dateTime={at}>{stamp.format(atBakery(at))}</time>
         </p>
         <div className="mt-3">{children}</div>
       </div>

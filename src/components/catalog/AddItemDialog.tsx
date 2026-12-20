@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Image as ImageIcon, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { AddFieldDialog } from '@/components/catalog/AddFieldDialog'
 import { fieldMeta, optionPriceLabel, type FieldDef } from '@/components/catalog/fields'
+import { SizeCombobox } from '@/components/catalog/SizeCombobox'
 import { MultiSelect } from '@/components/invoice/MultiSelect'
 import { PhotoLibraryDialog } from '@/components/invoice/PhotoLibraryDialog'
 import { parseFee } from '@/components/quick-charge/types'
@@ -14,10 +15,10 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Switch } from '@/components/ui/Switch'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
-import { dayKeyOf } from '@/lib/time'
+import { bakeryDay } from '@/lib/time'
 import { catalogListService } from '@/services/catalogListService'
 import { ApiError } from '@/services/http'
-import type { CatalogListItem, CreateCatalogItemRequest, EditableCatalogItem, FilterOptionItem } from '@/types/catalog'
+import { VARIANT_NAME_MAX, type CatalogListFiltersResponse, type CatalogSizesResponse, type CatalogListItem, type CreateCatalogItemRequest, type EditableCatalogItem, type FilterOptionItem } from '@/types/catalog'
 
 const MAX_PHOTOS = 10
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -231,11 +232,24 @@ function VariantDialog({
   onConfirm: (name: string, price: string) => void
 }) {
   const id = useId()
+  const sizes = useQuery({ queryKey: ['catalog-list', 'sizes'], queryFn: catalogListService.sizes, staleTime: 5 * 60_000 })
   const [name, setName] = useState(initial?.name ?? '')
   const [price, setPrice] = useState(initial?.price ?? '')
   const [touched, setTouched] = useState(false)
+  const queryClient = useQueryClient()
+  // "+ Add “…”" in the Size box: a size only this user sees, filled in straight away.
+  const newSize = useMutation({
+    mutationFn: catalogListService.createSize,
+    onSuccess: ({ size }) => {
+      queryClient.setQueryData<CatalogSizesResponse>(['catalog-list', 'sizes'], (old) =>
+        old ? { sizes: [...old.sizes, size].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : 1)) } : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['catalog-list', 'sizes'] })
+      setName(size)
+    },
+  })
   const cents = parseFee(price)
-  const nameError = !name.trim() ? 'Size is required.' : name.trim().length > 60 ? 'Keep it under 60 characters.' : takenNames.includes(name.trim().toLowerCase()) ? 'There is already a variant with this size.' : null
+  const nameError = !name.trim() ? 'Size is required.' : name.trim().length > VARIANT_NAME_MAX ? `Keep it under ${VARIANT_NAME_MAX} characters.` : takenNames.includes(name.trim().toLowerCase()) ? 'There is already a variant with this size.' : null
   const priceError = !price.trim() ? 'Item Price is required.' : cents === null || cents === 0 ? 'Enter a price, e.g. 45.00.' : cents > 1_000_000 ? 'Enter a price up to $10,000.00.' : null
 
   function confirm() {
@@ -266,10 +280,21 @@ function VariantDialog({
           confirm()
         }}
       >
-        <div>
-          <Field id={`${id}-size`} label="Size" required value={name} onChange={setName} error={touched ? nameError : null} />
-          {!(touched && nameError) ? <p className="mt-1 px-3.5 text-xs text-text-muted">e.g. 6-inch (6-8 servings) / Single / Set of 12 / Small / Large, etc</p> : null}
-        </div>
+        <SizeCombobox
+          label="Size"
+          required
+          value={name}
+          onChange={(v) => {
+            setName(v)
+            newSize.reset()
+          }}
+          options={sizes.data?.sizes ?? []}
+          loading={sizes.isPending}
+          error={newSize.error ? newSize.error.message : touched ? nameError : null}
+          onCreate={(size) => newSize.mutate(size)}
+          creating={newSize.isPending ? newSize.variables : null}
+          hint="e.g. 6-inch (6-8 servings) / Single / Set of 12 / Small / Large, etc"
+        />
         <Field
           id={`${id}-price`}
           label="Item Price"
@@ -311,7 +336,7 @@ function BlackoutDateDialog({ taken, onClose, onSave }: { taken: string[]; onClo
       <div className="px-6 pt-4 pb-2">
         <p className="text-sm text-text-muted">Customers won't be able to order this item for the selected date.</p>
         <div className="mt-2">
-          <MonthCalendar label="Blackout date" value={day} onChange={setDay} min={dayKeyOf(new Date())} disabledDays={taken} yearPicker bordered={false} />
+          <MonthCalendar label="Blackout date" value={day} onChange={setDay} min={bakeryDay()} disabledDays={taken} yearPicker bordered={false} />
         </div>
       </div>
     </ResponsiveDialog>
@@ -319,7 +344,8 @@ function BlackoutDateDialog({ taken, onClose, onSave }: { taken: string[]; onClo
 }
 
 /** What the modal is for: a new item, changing one (⋮ → Edit), or a copy of one (⋮ → Duplicate). */
-export type ItemFormMode = { kind: 'add' } | { kind: 'edit' | 'duplicate'; id: string }
+/** `draft`: Add Item from the Draft tab, where "Item is available!" starts off (it can still be turned on). */
+export type ItemFormMode = { kind: 'add'; draft?: boolean } | { kind: 'edit' | 'duplicate'; id: string }
 
 const HEADINGS: Record<ItemFormMode['kind'], string> = { add: 'Add Item', edit: 'Edit Item', duplicate: 'Duplicate Item' }
 
@@ -451,7 +477,10 @@ function AddItemForm({
   const id = useId()
   const queryClient = useQueryClient()
   const filters = useQuery({ queryKey: ['catalog-list', 'filters'], queryFn: catalogListService.filters, staleTime: 5 * 60_000 })
-  const categories = filters.data?.categories ?? knownCategories ?? []
+  // The user's categories, plus (Edit / Duplicate) the item's own ones, even if another user added them.
+  const mine = filters.data?.categories ?? knownCategories ?? []
+  const extra = (initial?.categories ?? []).filter((c) => !mine.some((m) => m.value === c.value))
+  const categories = extra.length ? [...mine, ...extra].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })) : mine
 
   // Edit / Duplicate start from the item; a copy gets "(Copy)" so the two are easy to tell apart.
   const [title, setTitle] = useState(() => (initial ? (mode.kind === 'duplicate' ? `${initial.title} (Copy)`.slice(0, 80) : initial.title) : ''))
@@ -463,7 +492,7 @@ function AddItemForm({
   const [variants, setVariants] = useState<VariantRow[]>(() => (initial?.variants ?? []).map((v) => ({ key: key(), name: v.name, price: centsText(v.price) })))
   const [fields, setFields] = useState<FieldDef[]>(() => (initial?.fields ?? []).map((f) => ({ ...f, key: key() })))
   const [fieldDialog, setFieldDialog] = useState<{ key: string | null } | null>(null)
-  const [available, setAvailable] = useState(initial?.available ?? true)
+  const [available, setAvailable] = useState(initial?.available ?? !(mode.kind === 'add' && mode.draft))
   const [pos, setPos] = useState(initial ? initial.channels.includes('pos') : true)
   const [online, setOnline] = useState(initial ? initial.channels.includes('online') : true)
   const [taxable, setTaxable] = useState(initial?.taxable ?? false)
@@ -480,8 +509,22 @@ function AddItemForm({
   const [variantDialog, setVariantDialog] = useState<{ key: string | null } | null>(null)
 
   const editing = mode.kind === 'edit'
+  // "+ Add “…”" in the Category box: a new category, picked straight away.
+  const newCategory = useMutation({
+    mutationFn: catalogListService.createCategory,
+    onSuccess: ({ category }) => {
+      queryClient.setQueryData<CatalogListFiltersResponse>(['catalog-list', 'filters'], (old) =>
+        old ? { ...old, categories: [...old.categories, { value: category.id, label: category.name }].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })) } : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['catalog-list', 'filters'] })
+      void queryClient.invalidateQueries({ queryKey: ['catalog', 'categories'] })
+      setCategoryNames((names) => (names.includes(category.name) || names.length >= 10 ? names : [...names, category.name]))
+    },
+  })
+
   const create = useMutation({
-    mutationFn: (body: CreateCatalogItemRequest) => (mode.kind === 'edit' ? catalogListService.update(mode.id, body) : catalogListService.create(body)),
+    mutationFn: (body: CreateCatalogItemRequest) =>
+      mode.kind === 'edit' ? catalogListService.update(mode.id, body) : mode.kind === 'duplicate' ? catalogListService.duplicate(mode.id, body) : catalogListService.create(body),
     onSuccess: ({ item }) => {
       for (const k of [['catalog-list'], ['catalog'], ['dev']]) void queryClient.invalidateQueries({ queryKey: k })
       onSaved(item, editing)
@@ -504,9 +547,12 @@ function AddItemForm({
   // ── Validation ──
   const lead = /^\d+$/.test(leadTime) ? Number(leadTime) : NaN
   const emptyField = fields.find((f) => f.kind === 'selection' && f.options.length === 0)
+  // A picked category that's no longer in the list (e.g. removed meanwhile) can't be sent.
+  const goneCategory = categoryNames.find((n) => !categories.some((c) => c.label === n))
   const problems = [
     !title.trim() && 'Title is required.',
     categoryNames.length === 0 && 'Choose at least one category.',
+    goneCategory && `The category “${goneCategory}” no longer exists. Remove it and pick another.`,
     variants.length === 0 && 'Add at least one variant with its price (Variant Pricing +).',
     emptyField && `Add options to ${emptyField.name} (✎), or remove the field.`,
     !pos && !online && 'Turn on at least one channel.',
@@ -577,8 +623,8 @@ function AddItemForm({
                   <div className="flex">
                     <button
                       type="button"
+                      // Stays on at the limit: the photo screen opens with them checked, to swap or untick some.
                       onClick={() => setLibraryOpen(true)}
-                      disabled={photos.length >= MAX_PHOTOS}
                       className="flex h-11 flex-1 items-center justify-center text-xs font-medium tracking-widest text-text uppercase transition-colors duration-150 active:bg-border disabled:text-text-faint lg:hover:enabled:bg-border"
                     >
                       Add photos
@@ -599,9 +645,26 @@ function AddItemForm({
                 <div className="space-y-6">
                   <Field id={`${id}-title`} label="Title" required value={title} onChange={setTitle} error={touched && !title.trim() ? 'Title is required.' : null} />
                   <div>
-                    <MultiSelect label="Category *" options={categories.map((c) => c.label)} value={categoryNames} onChange={setCategoryNames} max={10} loading={filters.isPending} />
-                    <p className={cn('mt-1 px-3.5 text-xs', touched && categoryNames.length === 0 ? 'text-danger' : 'text-text-muted')}>
-                      {touched && categoryNames.length === 0
+                    <MultiSelect
+                      label="Category *"
+                      options={categories.map((c) => c.label)}
+                      value={categoryNames}
+                      onChange={setCategoryNames}
+                      max={10}
+                      loading={filters.isPending}
+                      placeholder="Search or add a category"
+                      onCreate={(name) => newCategory.mutate(name)}
+                      creating={newCategory.isPending ? newCategory.variables : null}
+                    />
+                    <p
+                      role={newCategory.isError ? 'alert' : undefined}
+                      className={cn('mt-1 px-3.5 text-xs', newCategory.isError || (touched && categoryNames.length === 0) ? 'text-danger' : 'text-text-muted')}
+                    >
+                      {newCategory.isError
+                        ? newCategory.error instanceof ApiError
+                          ? newCategory.error.message
+                          : "Couldn't add the category. Please try again."
+                        : touched && categoryNames.length === 0
                         ? 'Choose at least one category.'
                         : 'Choose item type (e.g. Cakes), occasion (e.g. Thanksgiving) or dietary (e.g. Vegan) to show item in selected categories.'}
                     </p>
@@ -822,9 +885,11 @@ function AddItemForm({
       <PhotoLibraryDialog
         open={libraryOpen}
         onOpenChange={setLibraryOpen}
-        max={MAX_PHOTOS - photos.length}
+        max={MAX_PHOTOS}
+        // The item's photos open checked; Attach keeps exactly the ticked ones.
+        selected={photos}
         onAttach={(picked) => {
-          setPhotos((all) => [...all, ...picked.filter((p) => !all.some((x) => x.id === p.id)).map((p) => ({ id: p.id, name: p.name, url: p.url }))].slice(0, MAX_PHOTOS))
+          setPhotos(picked.slice(0, MAX_PHOTOS).map((p) => ({ id: p.id, name: p.name, url: p.url })))
           setLibraryOpen(false)
         }}
       />

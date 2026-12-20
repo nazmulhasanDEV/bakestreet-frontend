@@ -5,10 +5,14 @@ import {
   ChevronRight,
   CircleQuestionMark,
   ClipboardList,
+  IdCard,
+  Images,
   Settings,
   ShoppingBag,
   ShoppingCart,
   Star,
+  Store,
+  Users,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -35,9 +39,9 @@ export const navGroups: NavItem[][] = [
       icon: ClipboardList,
       expandable: true,
       children: [
-        { label: 'Calendar', icon: ChevronRight },
-        { label: 'Fulfillment', icon: ChevronRight },
-        { label: 'Production', icon: ChevronRight },
+        { label: 'Calendar', icon: ChevronRight, to: '/planner/calendar' },
+        { label: 'Fulfillment', icon: ChevronRight, to: '/planner/fulfillment' },
+        { label: 'Production', icon: ChevronRight, to: '/planner/production' },
       ],
     },
     {
@@ -45,12 +49,44 @@ export const navGroups: NavItem[][] = [
       icon: ChartColumn,
       expandable: true,
       children: [
-        { label: 'End of Day', icon: ChevronRight },
-        { label: 'Payments', icon: ChevronRight, expandable: true },
-        { label: 'Sales', icon: ChevronRight, expandable: true },
+        { label: 'End of Day', icon: ChevronRight, to: '/reports/end-of-day' },
+        {
+          label: 'Payments',
+          icon: ChevronRight,
+          expandable: true,
+          children: [
+            { label: 'Cash Drawer Activity', icon: ChevronRight, to: '/reports/cash-drawer-activity' },
+            { label: 'Payouts', icon: ChevronRight, to: '/reports/payouts' },
+            { label: 'Refunds', icon: ChevronRight, to: '/reports/refunds' },
+            { label: 'Tips', icon: ChevronRight },
+            { label: 'Transactions', icon: ChevronRight, to: '/reports/transactions' },
+          ],
+        },
+        {
+          label: 'Sales',
+          icon: ChevronRight,
+          expandable: true,
+          children: [
+            { label: 'Item Sales', icon: ChevronRight, to: '/reports/item-sales' },
+            { label: 'Revenue Recognition', icon: ChevronRight, to: '/reports/revenue-recognition' },
+            { label: 'Sales Activity', icon: ChevronRight },
+            { label: 'Sales Tax', icon: ChevronRight, to: '/reports/sales-tax' },
+            { label: 'Sales Summary', icon: ChevronRight, to: '/reports/sales-summary' },
+          ],
+        },
       ],
     },
-    { label: 'Settings', icon: Settings, expandable: true },
+    {
+      label: 'Settings',
+      icon: Settings,
+      expandable: true,
+      children: [
+        { label: 'Staff', icon: Users, to: '/settings/staff' },
+        { label: 'Stores', icon: Store },
+        { label: 'Gallery', icon: Images },
+        { label: 'Plan', icon: IdCard },
+      ],
+    },
     { label: 'Reviews', icon: Star },
   ],
   [

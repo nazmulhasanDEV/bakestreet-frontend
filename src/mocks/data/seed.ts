@@ -1,6 +1,7 @@
+import type { DbStaff } from '@/mocks/data/staff'
 import type { CurrentUser } from '@/types/api'
 import { createNotificationsSeed } from '@/mocks/data/notifications'
-import { createCustomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
+import { createCustomersSeed, createNewcomersSeed, createOrderMessagesSeed, createOrdersSeed } from '@/mocks/data/orders'
 import type { Customer } from '@/types/customers'
 import type { AppNotification } from '@/types/notifications'
 import type { LibraryPhoto } from '@/types/photos'
@@ -59,16 +60,22 @@ export interface MockDb {
   /** Items added from Catalog → Add Item (the built-in catalog ships in code). Optional for older saved databases. */
   catalogCreated?: { item: CatalogItem; listing: CatalogListItem; input?: CreateCatalogItemRequest }[]
   /** Built-in items changed with ⋮ → Edit, by id: they replace the built-in version. */
+  /** Categories added from Add Item's Category box, with who added them (the built-in ones ship in code). Older ones have no userId: everyone's. */
+  catalogCategoriesCreated?: { id: string; name: string; userId?: string }[]
+  /** Sizes added in Variant Details, with who added them: only that user sees them (the standard list ships in code). */
+  catalogSizesCreated?: { name: string; userId: string }[]
   catalogEdited?: Record<string, { item: CatalogItem; listing: CatalogListItem; input: CreateCatalogItemRequest }>
   /** Quote requests (seeded on first use). Optional for older saved databases. */
   quotes?: QuoteRequest[]
   /** Chat about a quote, per quote id (seeded on first use). */
   quoteMessages?: Record<string, QuoteMessage[]>
+  /** Settings → Staff (seeded on first use). */
+  staff?: DbStaff[]
   /** Local day (YYYY-MM-DD) the dates were last lined up with; on a later day they move forward by whole days. */
   datedOn?: string
 }
 
-export const DB_VERSION = 15
+export const DB_VERSION = 24
 
 export function greetingMessage(conversationId: string, createdAt: string): DbSupportMessage {
   return {
@@ -84,13 +91,15 @@ export function greetingMessage(conversationId: string, createdAt: string): DbSu
 }
 
 export function createSeed(now = new Date()): MockDb {
-  const customers = createCustomersSeed()
-  const orders = createOrdersSeed(customers, now)
+  const regulars = createCustomersSeed()
+  const newcomers = createNewcomersSeed()
+  const customers = [...regulars, ...newcomers]
+  const orders = createOrdersSeed(regulars, newcomers, now)
   const greetingAt = new Date(now.getTime() - 27 * 60_000).toISOString()
 
   return {
     version: DB_VERSION,
-    user: { id: 'usr_george', name: 'George Ibrahim', businessName: 'The Bakery House' },
+    user: { id: 'usr_george', name: 'George Ibrahim', businessName: 'Bakestreet', role: 'owner' },
     support: {
       conversations: [
         {
@@ -106,7 +115,7 @@ export function createSeed(now = new Date()): MockDb {
     customers,
     orders,
     orderEvents: {},
-    orderMessages: createOrderMessagesSeed(orders, 'The Bakery House'),
+    orderMessages: createOrderMessagesSeed(orders, 'Bakestreet'),
     printing: { receiptPrinterConfigured: false },
     messaging: { smsConfigured: false },
     payments: { cardReaderConfigured: false },

@@ -183,9 +183,13 @@ export function Catalog() {
     setSelected(new Set())
   }
 
-  /** The Add Item modal: new, ⋮ → Edit or ⋮ → Duplicate. */
+  /** The Add Item modal: new, ⋮ → Edit or ⋮ → Duplicate (a copy to check before saving). */
   const [form, setForm] = useState<ItemFormMode | null>(null)
   const [saved, setSaved] = useState<{ item: CatalogListItem; edited: boolean } | null>(null)
+  /** After a save: just a note. The list refreshes in place; the search, filters and tab stay as they are. */
+  function showSaved(item: CatalogListItem, edited: boolean) {
+    setSaved({ item, edited })
+  }
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
 
@@ -470,7 +474,8 @@ export function Catalog() {
           </div>
           <button
             type="button"
-            onClick={() => setForm({ kind: 'add' })}
+            // From the Draft tab, a new item starts as a draft ("Item is available!" off).
+            onClick={() => setForm({ kind: 'add', draft: status === 'draft' })}
             className="flex h-11 shrink-0 items-center rounded bg-accent px-4 text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 active:bg-accent-hover lg:h-12 lg:hover:bg-accent-hover"
           >
             Add item
@@ -571,20 +576,7 @@ export function Catalog() {
         open={form !== null}
         onOpenChange={(open) => !open && setForm(null)}
         mode={form ?? { kind: 'add' }}
-        onSaved={(item, edited) => {
-          setSaved({ item, edited })
-          // An edit stays where the list is; a new item (or copy) is shown: its tab, found by name.
-          if (edited) return
-          setSearchText(item.name)
-          appliedQ.current = item.name
-          update((n) => {
-            for (const { key } of FILTER_KEYS) n.delete(key)
-            n.set('q', item.name)
-            n.delete('page')
-            if (item.status === 'draft') n.set('tab', 'draft')
-            else n.delete('tab')
-          })
-        }}
+        onSaved={showSaved}
       />
     </>
   )

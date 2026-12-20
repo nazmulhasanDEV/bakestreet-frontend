@@ -38,3 +38,6 @@ export interface PhotoUploadRequest {
 export interface PhotoUploadResponse {
   photo: LibraryPhoto
 }
+
+// DELETE /api/photos/:id → 204 (removed from the library and storage); 404 "This photo was already removed."
+// The image itself: GET /api/photos/:id/file (the `url` of a real-backend photo).

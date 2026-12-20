@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { OrderCard } from '@/components/orders/OrderCard'
+import { ItemProgressDialog } from '@/components/orders/ItemProgressDialog'
 import { OrderProgressDialog } from '@/components/orders/OrderProgressDialog'
 import { OrderRow } from '@/components/orders/OrderRow'
 import { PrintOrderFlow } from '@/components/orders/PrintOrderFlow'
@@ -54,12 +55,20 @@ interface OrderResultsProps {
   view: OrdersView
   layout: OrdersLayout
   showCount: boolean
+  /** The Calendar's list: one plain card per row, every order loaded, progress by item. */
+  simple?: boolean
 }
 
-export function OrderResults({ query, view, layout, showCount }: OrderResultsProps) {
-  const { data, isPending, isError, error, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = query
+export function OrderResults({ query, view, layout, showCount, simple = false }: OrderResultsProps) {
+  const { data, isPending, isError, error, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = query
   const [progressFor, setProgressFor] = useState<string | null>(null)
   const [printFor, setPrintFor] = useState<string | null>(null)
+
+  // After a failed page it stops, and "Load more" lets the user try again.
+  const loadRest = simple && hasNextPage && !isFetchingNextPage && !isFetchNextPageError
+  useEffect(() => {
+    if (loadRest) void fetchNextPage()
+  }, [loadRest, fetchNextPage])
 
   const orders = data?.pages.flatMap((p) => p.items) ?? []
   const total = data?.pages[0]?.total ?? 0
@@ -99,9 +108,9 @@ export function OrderResults({ query, view, layout, showCount }: OrderResultsPro
       ) : null}
 
       {layout === 'cards' ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,37rem),1fr))] gap-4">
+        <div className={simple ? 'space-y-8' : 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,37rem),1fr))] gap-4'}>
           {orders.map((order) => (
-            <OrderCard key={order.id} order={order} view={view} {...handlers(order)} />
+            <OrderCard key={order.id} order={order} view={view} simple={simple} {...handlers(order)} />
           ))}
         </div>
       ) : (
@@ -138,7 +147,9 @@ export function OrderResults({ query, view, layout, showCount }: OrderResultsPro
         </div>
       ) : null}
 
-      {progressOrder ? (
+      {progressOrder && simple ? (
+        <ItemProgressDialog order={progressOrder} onClose={() => setProgressFor(null)} />
+      ) : progressOrder ? (
         <OrderProgressDialog order={progressOrder} open onOpenChange={(open) => !open && setProgressFor(null)} />
       ) : null}
       {printOrder ? <PrintOrderFlow order={printOrder} onDone={() => setPrintFor(null)} /> : null}
@@ -152,14 +163,16 @@ export function OrdersFeed({
   layout,
   showCount,
   onFutureCount,
+  simple,
 }: {
   params: ListOrdersParams
   layout: OrdersLayout
   showCount: boolean
   onFutureCount?: (count: number | undefined) => void
+  simple?: boolean
 }) {
   const query = useOrdersList(params)
   const futureCount = query.data?.pages[0]?.futureCount
   useEffect(() => onFutureCount?.(futureCount), [futureCount, onFutureCount])
-  return <OrderResults query={query} view={params.view} layout={layout} showCount={showCount} />
+  return <OrderResults query={query} view={params.view} layout={layout} showCount={showCount} simple={simple} />
 }

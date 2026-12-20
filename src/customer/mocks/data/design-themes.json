@@ -1,0 +1,114 @@
+{
+ "adult": [
+  "basketball",
+  "floral",
+  "geode",
+  "great gatsby",
+  "hat",
+  "handbag",
+  "liquor",
+  "sneakers"
+ ],
+ "anniversary": [
+  "boho",
+  "floral",
+  "geode",
+  "heart"
+ ],
+ "baby": [
+  "baby shark",
+  "boss baby",
+  "cocomelon",
+  "farm",
+  "safari"
+ ],
+ "business": [
+  "doctor",
+  "lawyer",
+  "police",
+  "dj",
+  "camera",
+  "computer"
+ ],
+ "graduation": [
+  "dentist",
+  "doctor",
+  "lawyer"
+ ],
+ "kids": [
+  "cartoon",
+  "movie",
+  "dinosaur",
+  "disney",
+  "princess",
+  "frozen",
+  "harry potter",
+  "construction",
+  "mermaid",
+  "space",
+  "superhero",
+  "transportation",
+  "unicorn",
+  "video game"
+ ],
+ "men": [
+  "basketball",
+  "liquor",
+  "alcohol",
+  "video game",
+  "gaming",
+  "money",
+  "sneakers",
+  "sports",
+  "cigar"
+ ],
+ "quincea\u00f1era": [
+  "quinceanera"
+ ],
+ "religious": [
+  "baptism",
+  "bar mitzvah",
+  "christening",
+  "confirmation"
+ ],
+ "sculpted": [
+  "3d cake"
+ ],
+ "small kid": [
+  "dinosaur",
+  "elmo",
+  "frozen",
+  "harry potter",
+  "lego",
+  "mermaid",
+  "moana",
+  "paw patrol",
+  "peppa pig",
+  "sonic",
+  "space",
+  "truck",
+  "unicorn"
+ ],
+ "teen": [
+  "avengers",
+  "barbie",
+  "basketball",
+  "dinosaur",
+  "fashion",
+  "harry potter",
+  "lego",
+  "roblox",
+  "sneakers",
+  "space",
+  "tik tok"
+ ],
+ "women": [
+  "makeup",
+  "fashion",
+  "geode",
+  "handbag",
+  "designer",
+  "heart cake",
+  "luxury"
+ ]
+}

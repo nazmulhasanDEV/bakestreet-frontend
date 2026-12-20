@@ -1,0 +1,126 @@
+/* The customer site's styles; the admin's are in ../index.css. Only one of the two is ever loaded. */
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+
+@theme {
+  /* Sampled from the live site (thebakeryhouse.net) */
+  --color-brand: #9e0b1d;
+  --color-brand-hover: #840918;
+  --color-quote: #6b6b6b;
+  --color-quote-hover: #595959;
+  --color-navy: #303651;
+
+  --color-page: #f7f7f7;
+  --color-band: #ececec;
+  --color-surface: #ffffff;
+  --color-avatar: #bdbdbd;
+  --color-star: #faaf00;
+  --color-danger: #d32f2f;
+  /* The item page's notice box (availability) */
+  --color-info-tint: #e5f6fd;
+  --color-info-ink: #014361;
+  --color-info-icon: #0288d1;
+  /* Green boxes ("Your Order has been Completed", "Delivery is available!") and red ones */
+  --color-success-tint: #edf7ed;
+  --color-success-ink: #1e4620;
+  --color-success-icon: #2e7d32;
+  --color-danger-tint: #fdeded;
+  --color-danger-ink: #5f2120;
+  /* Chat: the customer's own messages (the bakery's are on --color-band) */
+  --color-bubble: #ceb4c1;
+
+  --color-ink: rgba(0, 0, 0, 0.87);
+  --color-ink-strong: #222222;
+  --color-nav: #444444;
+  --color-muted: #6b6b6b;
+  --color-faint: #9e9e9e;
+
+  --font-sans: "Roboto", Helvetica, Arial, sans-serif;
+
+  /* The live site's breakpoints (Material UI): phones < 600, tablets 600–899, desktop ≥ 900, wide ≥ 1200. */
+  --breakpoint-sm: 600px;
+  --breakpoint-md: 900px;
+  --breakpoint-lg: 1200px;
+  --breakpoint-xl: 1536px;
+
+  /* MUI elevation 2, as on the site's buttons */
+  --shadow-raised: 0 3px 1px -2px rgb(0 0 0 / 0.2), 0 2px 2px 0 rgb(0 0 0 / 0.14), 0 1px 5px 0 rgb(0 0 0 / 0.12);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    letter-spacing: 0.00938em;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+/* Sideways rows (bestsellers) scroll without a visible bar, like the site. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* Get Quote's loading bar: a red stripe sliding across */
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Home hero: the name slides down into place, the buttons slide up (as on the site) */
+@keyframes hero-down {
+  from {
+    transform: translateY(-100vh);
+  }
+}
+
+@keyframes hero-up {
+  from {
+    transform: translateY(100vh);
+  }
+}

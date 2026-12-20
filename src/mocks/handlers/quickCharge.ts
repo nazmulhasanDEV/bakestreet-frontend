@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
-import { STORES } from '@/mocks/data/orders'
+import { STORES, WALK_IN } from '@/mocks/data/orders'
 import { dayKey, parseDay, recordEvent } from '@/mocks/handlers/orders'
 import { phoneKey, storedPhone } from '@/mocks/phone'
 import { errorResponse, simulateNetwork } from '@/mocks/utils'
@@ -20,8 +20,8 @@ export const DECLINE_LAST4 = '0002'
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`
 
-/** Existing customer by phone or email, a new one from what was entered, or the shared walk-in record. */
-export function resolveCustomer(input: QuickChargeCustomer | null): Customer {
+/** Existing customer by phone or email, a new one from what was entered, or an anonymous walk-in. */
+export function resolveCustomer(input: QuickChargeCustomer | null): Order['customer'] {
   const db = getDb()
   const name = [input?.firstName.trim(), input?.lastName.trim()].filter(Boolean).join(' ')
   const phone = input?.phone ? (storedPhone(input.phone) ?? '') : ''
@@ -34,12 +34,7 @@ export function resolveCustomer(input: QuickChargeCustomer | null): Customer {
     db.customers.push(created)
     return created
   }
-  let walkIn = db.customers.find((c) => c.id === 'cus_walk_in')
-  if (!walkIn) {
-    walkIn = { id: 'cus_walk_in', name: 'Walk-in customer', phone: '', email: '', notes: 'Shared record for anonymous quick charges.' }
-    db.customers.push(walkIn)
-  }
-  return walkIn
+  return WALK_IN
 }
 
 export const quickChargeHandlers = [
@@ -105,6 +100,7 @@ export const quickChargeHandlers = [
     let change = 0
     let method: PaymentMethod = 'other'
     let description = ''
+    let details: Pick<OrderPayment, 'card' | 'tender'> = {}
     if (p?.method === 'card') {
       const card = p.card
       const expired = !card || card.expYear < now.getFullYear() || (card.expYear === now.getFullYear() && card.expMonth < now.getMonth() + 1)
@@ -114,6 +110,7 @@ export const quickChargeHandlers = [
       if (expired) return errorResponse(402, 'This card has expired.')
       if (card.last4 === DECLINE_LAST4) return errorResponse(402, 'Your card was declined. Try another card or payment method.')
       method = 'card'
+      details = { card: { brand: card.brand, last4: card.last4 } }
       description = `${BRAND_LABELS[card.brand] ?? 'Card'} ending ${card.last4}`
     } else if (p?.method === 'cash') {
       if (!Number.isInteger(p.tendered) || p.tendered < total) {
@@ -132,6 +129,7 @@ export const quickChargeHandlers = [
     } else if (p?.method === 'check' || p?.method === 'gift_card' || p?.method === 'standalone_terminal') {
       if (p.referenceId && p.referenceId.length > 60) return errorResponse(400, 'Reference ID can be at most 60 characters.')
       method = p.method === 'standalone_terminal' ? 'card' : 'other'
+      if (p.method !== 'standalone_terminal') details = { tender: p.method }
       const label = { check: 'Check', gift_card: 'Gift card', standalone_terminal: 'Standalone terminal' }[p.method]
       description = p.referenceId ? `${label} · Ref ${p.referenceId}` : label
     } else {
@@ -144,18 +142,18 @@ export const quickChargeHandlers = [
     const customer = resolveCustomer(c)
     const store = STORES.find((s) => s.id === storeId)!
     const number = Math.max(0, ...db.orders.map((o) => o.number)) + 1
-    // To-go: due now. Pickup/delivery have a date but no time yet, so the window is store hours.
-    const dueStart = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), PICKUP_HOURS.open) : now
-    const dueEnd = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), PICKUP_HOURS.close) : new Date(now.getTime() + 3_600_000)
+    // To-go: one time, the hour of the sale. Pickup/delivery have a date but no time yet, so the window is store hours.
+    const dueStart = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), PICKUP_HOURS.open) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours())
+    const dueEnd = day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), PICKUP_HOURS.close) : dueStart
     const payments: OrderPayment[] =
-      collected > 0 ? [{ id: `pay_${crypto.randomUUID()}`, method, amount: collected, paidAt: now.toISOString(), takenBy: getDb().user.name }] : []
+      collected > 0 ? [{ id: `pay_${crypto.randomUUID()}`, method, amount: collected, paidAt: now.toISOString(), takenBy: getDb().user.name, ...details }] : []
 
     const order: Order = {
       id: `ord_${number}`,
       number,
       customer: { id: customer.id, name: customer.name, phone: customer.phone, email: customer.email },
       type: 'standard',
-      fulfillment: f.type === 'delivery' ? 'delivery' : 'pickup',
+      fulfillment: f.type,
       store,
       delivery:
         f.type === 'delivery'
@@ -166,7 +164,7 @@ export const quickChargeHandlers = [
       station: 'virtual',
       dueStart: dueStart.toISOString(),
       dueEnd: dueEnd.toISOString(),
-      items: [{ id: `item_${number}_1`, name: 'Quick charge', quantity: 1, unitPrice: input.subtotal, options: [], imageUrl: null }],
+      items: [{ id: `item_${number}_1`, name: 'Quick charge', quantity: 1, unitPrice: input.subtotal, options: [], imageUrl: null, kind: 'charge', taxable: true }],
       tax,
       total,
       tip: 0,

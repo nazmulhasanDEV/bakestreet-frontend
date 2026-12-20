@@ -16,6 +16,10 @@ export interface CatalogChoice {
   price: Cents
   /** Add-ons only: upcharge as a percent of the chosen size's price (instead of a fixed price). */
   percent?: number
+  /** Add-ons only: what differs with a size (its choice id), another price, or not offered (a single cake's filling). */
+  bySize?: Record<string, { price?: Cents; allow?: false }>
+  /** Sizes only: takes a flavor per layer (or per half), with this many fillings between. Missing = one flavor. */
+  layers?: { mode: 'layer' | 'half'; flavors: number; fillings: number }
 }
 
 export interface CatalogOptionGroup {
@@ -38,6 +42,8 @@ export interface CatalogOptionGroup {
   multiple?: boolean
   /** Shown under the group's title. */
   description?: string
+  /** Asked once per layer (flavor) or between the layers (filling) with sizes that have `layers`. */
+  layered?: 'flavor' | 'filling'
 }
 
 export interface PhotoField {
@@ -205,6 +211,36 @@ export interface CatalogListFiltersResponse {
 
 export const CATALOG_PAGE_SIZE = 100
 
+/** Longest category name. */
+export const CATEGORY_NAME_MAX = 60
+
+/** Longest variant (size) name. */
+export const VARIANT_NAME_MAX = 80
+
+/** GET /api/catalog/sizes: Variant Details → Size, the standard sizes plus the user's own, A–Z ignoring capitals. */
+export interface CatalogSizesResponse {
+  sizes: string[]
+}
+
+/** POST /api/catalog/sizes: Variant Details' "+ Add “…”", a size only the user who adds it sees. */
+export interface CreateSizeRequest {
+  name: string
+}
+
+export interface CreateSizeResponse {
+  size: string
+}
+
+// POST /api/catalog/categories { name } → 201 { category } (Add Item: "+ Add “…”" in the Category box)
+// 400 "Enter a category name." / "Keep the category name under 60 characters."; 409 "A category named “…” already exists."
+export interface CreateCategoryRequest {
+  name: string
+}
+
+export interface CreateCategoryResponse {
+  category: CatalogCategory
+}
+
 export type NewItemField =
   | {
       kind: 'selection'
@@ -264,6 +300,8 @@ export interface EditableCatalogItem extends CreateCatalogItemRequest {
   id: string
   /** The photos behind photoIds, to show on the form. */
   photos: { id: string; name: string; url: string }[]
+  /** The categories behind categoryIds, to name them on the form (also ones another user added). */
+  categories: FilterOptionItem[]
 }
 
 export interface EditableCatalogItemResponse {

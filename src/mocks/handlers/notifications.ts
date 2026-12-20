@@ -6,11 +6,11 @@ import { NOTIFICATIONS_PAGE_SIZE, type AppNotification, type GetNotificationsRes
 
 const NEW_ORDERS_ID = 'ntf_new_orders'
 
-/** Confirmed orders placed today that the user hasn't acknowledged via a "New Orders" notification. */
+/** Confirmed orders placed today (not to-go sales: they're already done) that the user hasn't acknowledged via a "New Orders" notification. */
 function unacknowledgedPendingOrders() {
   const acknowledged = new Set(getDb().notifications.acknowledgedOrderIds)
   const today = dayKey(new Date())
-  return allOrders().filter((o) => o.status === 'confirmed' && dayKey(o.createdAt) === today && !acknowledged.has(o.id))
+  return allOrders().filter((o) => o.status === 'confirmed' && o.fulfillment !== 'to-go' && dayKey(o.createdAt) === today && !acknowledged.has(o.id))
 }
 
 /** "N New Orders", derived from pending orders the user hasn't acknowledged yet. */

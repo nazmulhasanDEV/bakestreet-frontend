@@ -14,11 +14,12 @@ import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
 import { ApiError } from '@/services/http'
 import { DELIVERY_FEE_MAX, DELIVERY_PROVIDERS, PICKUP_HOURS, type DeliveryProvider, type Fulfillment, type Order } from '@/types/orders'
+import { atBakery, bakeryDay } from '@/lib/time'
 
 // ───────────────────────── Form state ─────────────────────────
 
 interface FulfillmentForm {
-  type: Fulfillment
+  type: Exclude<Fulfillment, 'to-go'>
   date: string
   startHour: number
   endHour: number
@@ -31,17 +32,13 @@ interface FulfillmentForm {
   fee: string
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
 function formFromOrder(order: Order): FulfillmentForm {
-  const start = new Date(order.dueStart)
   const d = order.delivery
   return {
-    type: order.fulfillment,
-    date: localDay(start),
-    startHour: start.getHours(),
-    endHour: new Date(order.dueEnd).getHours(),
+    type: order.delivery ? 'delivery' : 'pickup',
+    date: bakeryDay(order.dueStart),
+    startHour: atBakery(order.dueStart).getHours(),
+    endHour: atBakery(order.dueEnd).getHours(),
     storeId: order.store.id,
     address: d?.address ?? '',
     unit: d?.unit ?? '',
@@ -133,7 +130,7 @@ function EditForm({ order }: { order: Order }) {
   const dirty = JSON.stringify(form) !== JSON.stringify(original)
   const serverErrors = update.error instanceof ApiError ? (update.error.fieldErrors ?? {}) : {}
   const errors = { ...serverErrors, ...clientErrors }
-  const today = localDay(new Date())
+  const today = bakeryDay()
 
   // Warn before closing the tab with unsaved edits.
   useEffect(() => {
@@ -470,10 +467,10 @@ export function EditOrder() {
         </div>
       </div>
     )
-  } else if (data.order.status === 'canceled') {
+  } else if (data.order.status === 'canceled' || data.order.fulfillment === 'to-go') {
     content = (
       <div role="alert" className="flex flex-col items-center rounded bg-surface px-6 py-14 text-center">
-        <p className="text-base font-medium text-text">Canceled orders can't be edited</p>
+        <p className="text-base font-medium text-text">{data.order.status === 'canceled' ? 'Canceled' : 'Togo'} orders can't be edited</p>
         <Link to={`/orders/${data.order.id}`} className="mt-4 inline-flex h-10 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white lg:hover:bg-accent-hover">
           Back to order
         </Link>

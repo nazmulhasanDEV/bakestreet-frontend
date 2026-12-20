@@ -19,8 +19,9 @@ export const dashboardHandlers = [
     const paymentsToday = orders.flatMap((o) => o.payments).filter((p) => dayKey(p.paidAt) === today)
     const channels: SalesChannel[] = ['online', 'in_store', 'commercial']
     const methods: PaymentMethod[] = ['card', 'cash', 'other']
-    const toGo = todays.filter((o) => dayKey(o.dueStart) === today)
-    const future = todays.filter((o) => dayKey(o.dueStart) > today)
+    // The same split as the End of Day report; the two add up to the total.
+    const toGo = todays.filter((o) => o.fulfillment === 'to-go')
+    const future = todays.filter((o) => o.fulfillment !== 'to-go')
 
     const stations = STATIONS.map((station): StationSummary => {
       const taken = todays.filter((o) => o.station === station.id)

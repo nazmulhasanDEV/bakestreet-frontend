@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { NoResults } from '@/components/ui/NoResults'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
-import { dayKeyOf as dayKey, useNow } from '@/lib/time'
+import { useNow, bakeryDay, addDays } from '@/lib/time'
 import { quoteService } from '@/services/quoteService'
 import type { QuotesView } from '@/types/quotes'
 
@@ -80,10 +80,10 @@ export function Quotes() {
   const [params, setParams] = useSearchParams()
   const tab = TABS.some((t) => t.value === params.get('tab')) ? (params.get('tab') as QuotesView) : 'pending'
   // Date Range opens on the coming week.
-  const today = new Date()
+  const today = bakeryDay()
   const range = {
-    from: params.get('from') ?? dayKey(today),
-    to: params.get('to') ?? dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7)),
+    from: params.get('from') ?? today,
+    to: params.get('to') ?? addDays(today, 7),
   }
 
   return (

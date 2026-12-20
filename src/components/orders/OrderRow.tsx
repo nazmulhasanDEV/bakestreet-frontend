@@ -1,6 +1,6 @@
 import { OrderActions, ViewOrderButton } from '@/components/orders/OrderActions'
 import { StatusIcon } from '@/components/orders/OrderCard'
-import { formatAgo, formatDueDate, formatDueWindow, fulfillmentPlace, itemCount } from '@/components/orders/format'
+import { FULFILLMENT_LABELS, formatAgo, formatDueDate, formatDueWindow, fulfillmentPlace, itemCount } from '@/components/orders/format'
 import { formatMoney } from '@/lib/money'
 import type { Order, OrdersView } from '@/types/orders'
 
@@ -26,7 +26,8 @@ export function OrderRow({ order, view, onProgress, onPrint }: OrderRowProps) {
       </td>
       <td className="hidden text-sm text-text-muted lg:table-cell lg:py-3">
         <span className="flex items-center gap-1.5">
-          <span className="capitalize">{order.fulfillment}</span> · {fulfillmentPlace(order).line1} <StatusIcon order={order} />
+          {FULFILLMENT_LABELS[order.fulfillment]}
+          {order.fulfillment === 'to-go' ? null : ` · ${fulfillmentPlace(order).line1}`} <StatusIcon order={order} />
         </span>
       </td>
       <td className="inline-block pr-3 text-sm font-medium text-text tabular md:table-cell md:py-3 md:text-right">

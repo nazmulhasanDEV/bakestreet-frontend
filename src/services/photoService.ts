@@ -12,4 +12,7 @@ export const photoService = {
   tags: () => apiRequest<PhotoTagsResponse>('/photos/tags'),
 
   upload: (body: PhotoUploadRequest) => apiRequest<PhotoUploadResponse>('/photos', { method: 'POST', body: JSON.stringify(body) }),
+
+  /** Deletes the photo for good: from the library and its uploaded file. */
+  remove: (id: string) => apiRequest<void>(`/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

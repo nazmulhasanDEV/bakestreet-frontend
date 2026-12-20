@@ -34,19 +34,19 @@ const CATEGORIES: { name: string; count: number; noun: string; price: number; im
   { name: 'Cookies', count: 14, noun: 'Cookie', price: 275, image: img('cookies'), sizes: 'dozen' },
   { name: 'Crisp', count: 5, noun: 'Crisp', price: 2400, image: img('cream-pie') },
   { name: 'Cupcakes', count: 32, noun: 'Cupcake', price: 375, image: img('cupcakes'), sizes: 'dozen' },
-  { name: 'Custom Cakes', count: 1, noun: 'Custom Cake', price: 6500, image: img('birthday-cake'), sizes: 'cake' },
+  { name: 'custom cakes', count: 1, noun: 'Custom Cake', price: 6500, image: img('birthday-cake'), sizes: 'cake' },
   { name: 'Delete', count: 1, noun: 'Retired Item', price: 100, image: null },
   { name: 'Desserts', count: 10, noun: 'Dessert Cup', price: 650, image: img('macarons') },
   { name: 'Drinks', count: 2, noun: 'Drink', price: 350, image: null },
-  { name: 'Everyday Cupcakes', count: 16, noun: 'Cupcakes', price: 2250, image: img('cupcakes'), sizes: 'single' },
+  { name: 'everyday cupcakes', count: 16, noun: 'Cupcakes', price: 2250, image: img('cupcakes'), sizes: 'single' },
   { name: 'Featured', count: 13, noun: 'Special', price: 1200, image: img('macarons') },
   { name: 'Fruit Tarts', count: 3, noun: 'Fruit Tart', price: 3200, image: img('cream-pie'), sizes: 'pie' },
   { name: 'Gluten Free', count: 6, noun: 'Gluten-Free Treat', price: 450, image: img('cookies'), sizes: 'dozen' },
-  { name: 'Gluten Free/vegan', count: 8, noun: 'GF & Vegan Treat', price: 495, image: img('macarons') },
+  { name: 'Gluten Free/Vegan', count: 8, noun: 'GF & Vegan Treat', price: 495, image: img('macarons') },
   { name: 'Graduation', count: 5, noun: 'Graduation Cake', price: 5200, image: img('birthday-cake'), sizes: 'sheet' },
   { name: 'Halloween', count: 6, noun: 'Halloween Treat', price: 450, image: img('cupcakes') },
   { name: 'Mini Desserts', count: 16, noun: 'Mini', price: 225, image: img('macarons') },
-  { name: 'Misc', count: 15, noun: 'Add-On', price: 300, image: null },
+  { name: 'misc', count: 15, noun: 'Add-On', price: 300, image: null },
   { name: 'Pies', count: 22, noun: 'Pie', price: 2995, image: img('cream-pie'), sizes: 'pie' },
   { name: 'Pound Loaves', count: 6, noun: 'Pound Loaf', price: 1400, image: img('sourdough') },
   { name: 'Salads', count: 2, noun: 'Salad', price: 1100, image: null },
@@ -60,6 +60,124 @@ const CATEGORIES: { name: string; count: number; noun: string; price: number; im
   { name: 'Thanksgiving', count: 50, noun: 'Thanksgiving Pie', price: 3200, image: img('cream-pie'), sizes: 'pie' },
   { name: 'Tube Cakes', count: 6, noun: 'Tube Cake', price: 3600, image: img('layer-cake'), sizes: 'cake' },
   { name: 'Vegan', count: 5, noun: 'Vegan Treat', price: 450, image: img('cookies'), sizes: 'dozen' },
+]
+
+// The bakery's other categories, as its Category list shows them (no demo items yet): offered on Add Item,
+// hidden in "+ Standard item" until something is added to them. Some differ only in capitals, like in the real app.
+const MORE_CATEGORIES = [
+  'Cinco De Mayo',
+  'Donuts',
+  'Easter',
+  'Father\'s Day',
+  'featured',
+  'Hanukkah',
+  'July 4th',
+  'Macarons',
+  'Memorial Day',
+  'mini desserts',
+  'MINI DESSERTS',
+  'Mother\'s Day',
+  'New Years',
+  'Paczki',
+  'Party Supplies',
+  'Passover',
+  'Pi Day (3/14)',
+  'Platters',
+  'Pretzel Rods',
+  'Pretzels',
+  'Puddings',
+  'Religious',
+  'Rice Krispie Treats',
+  'Rosh Hashanah',
+  'salads',
+  'Shooters',
+  'SPECIALITY CAKES',
+  'St. Joseph\'s Day',
+  'St. Patrick\'s Day',
+  'Tarts',
+  'The Big Game',
+  'Valentine\'s Day',
+  'Whoopie Pies',
+  'Yom Kippur',
+]
+
+// The order the bakery's app lists its categories in (A–Z ignoring capitals; same-name ones as entered).
+const CATEGORY_ORDER = [
+  'Bars',
+  'Breads',
+  'Breakfast',
+  'Brownies',
+  'Cake Bites',
+  'Cake Jars',
+  'Cake Pops',
+  'Cakes',
+  'Cakesicles',
+  'Catering',
+  'Cheesecakes',
+  'Christmas',
+  'Cinco De Mayo',
+  'Cookies',
+  'Crisp',
+  'Cupcakes',
+  'custom cakes',
+  'Delete',
+  'Desserts',
+  'Donuts',
+  'Drinks',
+  'Easter',
+  'everyday cupcakes',
+  'Father\'s Day',
+  'Featured',
+  'featured',
+  'Fruit Tarts',
+  'Gluten Free',
+  'Gluten Free/Vegan',
+  'Graduation',
+  'Halloween',
+  'Hanukkah',
+  'July 4th',
+  'Macarons',
+  'Memorial Day',
+  'mini desserts',
+  'MINI DESSERTS',
+  'Mini Desserts',
+  'misc',
+  'Mother\'s Day',
+  'New Years',
+  'Paczki',
+  'Party Supplies',
+  'Passover',
+  'Pi Day (3/14)',
+  'Pies',
+  'Platters',
+  'Pound Loaves',
+  'Pretzel Rods',
+  'Pretzels',
+  'Puddings',
+  'Religious',
+  'Rice Krispie Treats',
+  'Rosh Hashanah',
+  'Salads',
+  'salads',
+  'Savory',
+  'Scones',
+  'Sheet Cakes',
+  'Shooters',
+  'Speciality Cakes',
+  'SPECIALITY CAKES',
+  'Sports Cake',
+  'St. Joseph\'s Day',
+  'St. Patrick\'s Day',
+  'Strawberry Shortcake',
+  'Tarts',
+  'Tasting Box',
+  'Thanksgiving',
+  'The Big Game',
+  'Tube Cakes',
+  'Valentine\'s Day',
+  'Vegan',
+  'Whoopie Pies',
+  'Yom Kippur',
 ]
 
 const FLAVORS = [
@@ -241,7 +359,7 @@ const SPECIALS: Record<string, { name: string; image: string; groups: GroupSpec[
 
 // Cakes and cupcakes also ask for the flavor; a few cost extra.
 const CAKE_FLAVORS: [string, number][] = [['Vanilla', 0], ['Chocolate', 0], ['Marble', 0], ['Red Velvet', 300], ['Lemon', 0], ['Carrot', 300]]
-const FLAVOR_CATEGORIES = new Set(['Cakes', 'Custom Cakes', 'Sheet Cakes', 'Sports Cake', 'Graduation'])
+const FLAVOR_CATEGORIES = new Set(['Cakes', 'custom cakes', 'Sheet Cakes', 'Sports Cake', 'Graduation'])
 // Cakes can be written on.
 const NOTE_CATEGORIES = new Set([...FLAVOR_CATEGORIES, 'Speciality Cakes', 'Cheesecakes', 'Tube Cakes', 'Strawberry Shortcake'])
 
@@ -301,6 +419,18 @@ function build(): { categories: CatalogCategory[]; items: CatalogItem[] } {
       items.push({ ...item, price })
     }
   })
+  for (const name of MORE_CATEGORIES) {
+    // Names that differ only in capitals ("Featured", "featured") get their own id.
+    const id = `cat_${slug(name)}`
+    let unique = id
+    for (let n = 2; categories.some((c) => c.id === unique); n++) unique = `${id}_${n}`
+    categories.push({ id: unique, name, itemCount: 0 })
+  }
+  const rank = (name: string) => {
+    const at = CATEGORY_ORDER.indexOf(name)
+    return at < 0 ? CATEGORY_ORDER.length : at
+  }
+  categories.sort((a, b) => rank(a.name) - rank(b.name))
   return { categories, items }
 }
 

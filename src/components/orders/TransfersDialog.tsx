@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/Button'
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatMoney } from '@/lib/money'
+import { atBakery } from '@/lib/time'
 
 const when = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 /** "Oct 10, 2026 8:45 pm" */
-const formatWhen = (iso: string) => when.format(new Date(iso)).replace(/,(?=[^,]*$)/, '').replace(/\s?([AP]M)$/, (_, m: string) => ` ${m.toLowerCase()}`)
+const formatWhen = (iso: string) => when.format(atBakery(iso)).replace(/,(?=[^,]*$)/, '').replace(/\s?([AP]M)$/, (_, m: string) => ` ${m.toLowerCase()}`)
 
 /** Payment Details → bank icon: each card payment, the fee kept back and what's transferred to the bank. */
 export function TransfersDialog({ orderId, open, onOpenChange }: { orderId: string; open: boolean; onOpenChange: (open: boolean) => void }) {

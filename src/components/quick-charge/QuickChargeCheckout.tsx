@@ -23,7 +23,7 @@ import {
 import { cn } from '@/lib/cn'
 import { SALES_TAX_RATE, type QuickChargeRequest, type QuickChargeResponse } from '@/types/quickCharge'
 import { formatMoney } from '@/lib/money'
-import { dayKeyOf } from '@/lib/time'
+import { bakeryDay } from '@/lib/time'
 
 
 const FULFILLMENT_LABELS: Record<CheckoutFulfillment, string> = { pickup: 'Pickup', delivery: 'Delivery', 'to-go': 'Togo' }
@@ -197,7 +197,7 @@ export function QuickChargeCheckout({
   // To-go needs nothing else, so its choices stay open; Pickup/Delivery collapse to make room for their details.
   const [open, setOpen] = useState(fulfillment === 'to-go')
   const { data: storesData, isPending: storesPending, isError: storesError, refetch: refetchStores } = useStores()
-  const today = dayKeyOf(new Date())
+  const today = bakeryDay()
   const [notice, setNotice] = useState<string | null>(null)
   const tax = Math.round(cents * SALES_TAX_RATE)
   // Delivery is charged on top; sales tax stays on the items only.

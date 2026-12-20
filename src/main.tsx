@@ -1,32 +1,20 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import './index.css'
-import App from './App.tsx'
-import { ApiError } from '@/services/http'
+/**
+ * One frontend, two areas, chosen by the address:
+ *   /admin/…          staff (owner, manager, staff), behind the login
+ *   everything else   the customer website, open to everyone
+ *
+ * Each area loads only its own code, styles and mocks, so customers never download the admin. Going from one to the
+ * other is a full page load (a plain link), never a router link. What staff may see is enforced by the API's login.
+ */
+import { ADMIN_BASE, oldAdminPath } from '@/lib/areas'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // 4xx answers (not found, bad request) won't change on retry; only retry network/server errors.
-      retry: (failureCount, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 1,
-      refetchOnWindowFocus: true,
-    },
-  },
-})
+const { pathname, search, hash } = window.location
+const root = document.getElementById('root')!
 
-async function enableMocks() {
-  if (import.meta.env.VITE_USE_MOCKS !== 'true') return
-  const { worker } = await import('@/mocks/browser')
-  await worker.start({ onUnhandledRequest: 'bypass', quiet: true })
+if (oldAdminPath(pathname)) {
+  window.location.replace(`${ADMIN_BASE}${pathname}${search}${hash}`)
+} else if (pathname === ADMIN_BASE || pathname.startsWith(`${ADMIN_BASE}/`)) {
+  void import('./startAdmin').then((m) => m.startAdmin(root))
+} else {
+  void import('./customer/startCustomer').then((m) => m.startCustomer(root))
 }
-
-enableMocks().then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
-    </StrictMode>,
-  )
-})

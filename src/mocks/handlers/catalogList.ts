@@ -1,13 +1,18 @@
 import { http, HttpResponse } from 'msw'
 import { STOREFRONT_URL } from '@/mocks/storefront'
-import { catalogCategories, catalogListing, createdItems, editedItems, findCatalogItem } from '@/mocks/catalogStore'
+import { catalogCategories, catalogListing, myCategories, catalogSizes, createdCategories, createdItems, createdSizes, editedItems, findCatalogItem, rememberSizes, takenSize } from '@/mocks/catalogStore'
 import { CATALOG } from '@/mocks/data/catalog'
+import { STANDARD_FIELDS } from '@/mocks/data/fields'
 import { builtInDescription } from '@/mocks/data/catalogList'
-import { save, StorageFullError } from '@/mocks/db'
+import { getDb, save, StorageFullError } from '@/mocks/db'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
 import {
   CATALOG_PAGE_SIZE,
+  CATEGORY_NAME_MAX,
+  VARIANT_NAME_MAX,
+  type CatalogSizesResponse,
+  type CreateSizeResponse,
   type CatalogExportResponse,
   type CatalogItem,
   type CatalogListFiltersResponse,
@@ -15,6 +20,7 @@ import {
   type CatalogListResponse,
   type CreateCatalogItemRequest,
   type CreateCatalogItemResponse,
+  type CreateCategoryResponse,
   type EditableCatalogItemResponse,
 } from '@/types/catalog'
 
@@ -27,13 +33,15 @@ export const catalogListHandlers = [
     const failure = await simulateNetwork()
     if (failure) return failure
     // Every category, even empty ones (Add Item can put the first item in them).
-    const categories = new Map(catalogCategories().map((c) => [c.id, c.name]))
-    const fields = new Set<string>()
+    const categories = new Map(myCategories().map((c) => [c.id, c.name]))
+    // The standard field names plus the ones on the items.
+    const fields = new Set<string>(STANDARD_FIELDS)
     for (const item of catalogListing()) {
       for (const f of item.fields) fields.add(f)
     }
     return HttpResponse.json<CatalogListFiltersResponse>({
-      categories: [...categories].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
+      // A–Z ignoring capitals ("featured" next to "Featured"); same names keep the bakery's order.
+      categories: [...categories].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
       channels: [
         { value: 'pos', label: 'POS' },
         { value: 'online', label: 'Online' },
@@ -80,6 +88,64 @@ export const catalogListHandlers = [
     })
   }),
 
+  http.get('/api/catalog/sizes', async () => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    return HttpResponse.json<CatalogSizesResponse>({ sizes: catalogSizes() })
+  }),
+
+  http.post('/api/catalog/sizes', async ({ request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    let body: { name?: unknown }
+    try {
+      body = (await request.json()) as { name?: unknown }
+    } catch {
+      return errorResponse(400, 'Request body must be JSON.')
+    }
+    const name = typeof body?.name === 'string' ? body.name.trim() : ''
+    if (!name) return errorResponse(400, 'Enter a size.', { name: 'Enter a size.' })
+    if (name.length > VARIANT_NAME_MAX) return errorResponse(400, `Keep the size under ${VARIANT_NAME_MAX} characters.`, { name: `Keep the size under ${VARIANT_NAME_MAX} characters.` })
+    const taken = takenSize(name)
+    if (taken) return errorResponse(409, `A size named “${taken}” already exists.`, { name: `A size named “${taken}” already exists.` })
+    const added = rememberSizes([name])
+    try {
+      save()
+    } catch (error) {
+      createdSizes().splice(createdSizes().length - added)
+      if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
+      throw error
+    }
+    return HttpResponse.json<CreateSizeResponse>({ size: name }, { status: 201 })
+  }),
+
+  http.post('/api/catalog/categories', async ({ request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    let body: { name?: unknown }
+    try {
+      body = (await request.json()) as { name?: unknown }
+    } catch {
+      return errorResponse(400, 'Request body must be JSON.')
+    }
+    const name = typeof body?.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : ''
+    if (!name) return errorResponse(400, 'Enter a category name.', { name: 'Enter a category name.' })
+    if (name.length > CATEGORY_NAME_MAX) return errorResponse(400, `Keep the category name under ${CATEGORY_NAME_MAX} characters.`, { name: `Keep the category name under ${CATEGORY_NAME_MAX} characters.` })
+    const taken = myCategories().find((c) => c.name.toLowerCase() === name.toLowerCase())
+    if (taken) return errorResponse(409, `A category named “${taken.name}” already exists.`, { name: `A category named “${taken.name}” already exists.` })
+    const category = { id: `cat_new_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name }
+    const store = createdCategories()
+    store.push({ ...category, userId: getDb().user.id })
+    try {
+      save()
+    } catch (error) {
+      store.pop()
+      if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
+      throw error
+    }
+    return HttpResponse.json<CreateCategoryResponse>({ category: { ...category, itemCount: 0 } }, { status: 201 })
+  }),
+
   http.post('/api/catalog/items', async ({ request }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
@@ -89,10 +155,37 @@ export const catalogListHandlers = [
     const store = createdItems()
     const built = buildItem(id, input)
     store.push({ ...built, input })
+    const sizesAdded = rememberSizes(input.variants.map((v) => v.name.trim()))
     try {
       save()
     } catch (error) {
       store.pop()
+      createdSizes().splice(createdSizes().length - sizesAdded)
+      if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
+      throw error
+    }
+    return HttpResponse.json<CreateCatalogItemResponse>({ item: built.listing }, { status: 201 })
+  }),
+
+  // ⋮ → Duplicate → Save: the copy as the form has it; it keeps the original's categories and CUSTOM tiles.
+  http.post('/api/catalog/items/:id/duplicate', async ({ params, request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    const original = findCatalogItem(String(params.id))
+    const editable = editableInput(String(params.id))
+    if (!original || !editable) return errorResponse(404, 'This item is no longer in the catalog.')
+    const input = await readItem(request, editable.categoryIds)
+    if (input instanceof Response) return input
+    const id = `itm_new_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+    const built = buildItem(id, input, original)
+    const store = createdItems()
+    store.push({ ...built, input })
+    const sizesAdded = rememberSizes(input.variants.map((v) => v.name.trim()))
+    try {
+      save()
+    } catch (error) {
+      store.pop()
+      createdSizes().splice(createdSizes().length - sizesAdded)
       if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
       throw error
     }
@@ -106,7 +199,10 @@ export const catalogListHandlers = [
     const input = editableInput(String(params.id))
     if (!input) return errorResponse(404, 'This item is no longer in the catalog.')
     const photos = input.photoIds.map((pid) => findItemPhoto(pid)).filter((p) => p !== undefined)
-    return HttpResponse.json<EditableCatalogItemResponse>({ item: { ...input, photoIds: photos.map((p) => p.id), id: String(params.id), photos } })
+    // Names of the item's categories, so the form can show ones the user can't pick themselves (another user's).
+    const all = catalogCategories()
+    const categories = input.categoryIds.flatMap((cid) => all.filter((c) => c.id === cid).map((c) => ({ value: c.id, label: c.name })))
+    return HttpResponse.json<EditableCatalogItemResponse>({ item: { ...input, photoIds: photos.map((p) => p.id), id: String(params.id), photos, categories } })
   }),
 
   http.put('/api/catalog/items/:id', async ({ params, request }) => {
@@ -115,7 +211,7 @@ export const catalogListHandlers = [
     const id = String(params.id)
     const previous = findCatalogItem(id)
     if (!previous) return errorResponse(404, 'This item is no longer in the catalog.')
-    const input = await readItem(request)
+    const input = await readItem(request, editableInput(id)?.categoryIds ?? [])
     if (input instanceof Response) return input
     const built = buildItem(id, input, previous)
     const created = createdItems()
@@ -125,9 +221,11 @@ export const catalogListHandlers = [
     const beforeEdited = edited[id]
     if (at >= 0) created[at] = { ...built, input }
     else edited[id] = { ...built, input }
+    const sizesAdded = rememberSizes(input.variants.map((v) => v.name.trim()))
     try {
       save()
     } catch (error) {
+      createdSizes().splice(createdSizes().length - sizesAdded)
       if (beforeCreated) created[at] = beforeCreated
       else if (beforeEdited) edited[id] = beforeEdited
       else delete edited[id]
@@ -161,14 +259,14 @@ function matching(url: URL): CatalogListItem[] | null {
 }
 
 /** The request body, checked; or the error response to send. */
-async function readItem(request: Request): Promise<CreateCatalogItemRequest | Response> {
+async function readItem(request: Request, keep: string[] = []): Promise<CreateCatalogItemRequest | Response> {
   let input: CreateCatalogItemRequest
   try {
     input = (await request.json()) as CreateCatalogItemRequest
   } catch {
     return errorResponse(400, 'Request body must be JSON.')
   }
-  const problem = validateNewItem(input)
+  const problem = validateNewItem(input, keep)
   if (problem) return errorResponse(400, problem.message, problem.field ? { [problem.field]: problem.message } : undefined)
   return input
 }
@@ -335,20 +433,20 @@ const isInt = (n: unknown, min: number, max: number): n is number => Number.isIn
 const isDay = (s: unknown): s is string => typeof s === 'string' && DAY.test(s) && !Number.isNaN(Date.parse(s))
 const dupes = (names: string[]) => new Set(names.map((n) => n.trim().toLowerCase())).size !== names.length
 
-/** The first thing wrong with a new item, or null. */
-function validateNewItem(i: CreateCatalogItemRequest): { message: string; field?: string } | null {
+/** The first thing wrong with a new item, or null. `keep`: category ids allowed besides the user's own (Edit keeps the item's). */
+function validateNewItem(i: CreateCatalogItemRequest, keep: string[]): { message: string; field?: string } | null {
   const title = typeof i.title === 'string' ? i.title.trim() : ''
   if (!title) return { message: 'Title is required.', field: 'title' }
   if (title.length > 80) return { message: 'Keep the title under 80 characters.', field: 'title' }
   if (typeof i.description !== 'string' || i.description.length > 1000) return { message: 'Keep the description under 1,000 characters.', field: 'description' }
-  const categoryIds = catalogCategories().map((c) => c.id)
+  const categoryIds = [...myCategories().map((c) => c.id), ...keep]
   if (!Array.isArray(i.categoryIds) || i.categoryIds.length === 0) return { message: 'Choose at least one category.', field: 'categoryIds' }
   if (i.categoryIds.some((c) => !categoryIds.includes(c))) return { message: 'One of the categories no longer exists.', field: 'categoryIds' }
   if (!Array.isArray(i.photoIds) || i.photoIds.length > 10 || i.photoIds.some((p) => typeof p !== 'string' || !findItemPhoto(p))) return { message: 'One of the photos was removed. Pick it again.' }
   if (!Array.isArray(i.variants) || i.variants.length === 0) return { message: 'Add at least one variant with its price.', field: 'variants' }
   if (i.variants.length > 30) return { message: 'Up to 30 variants.', field: 'variants' }
   for (const v of i.variants) {
-    if (typeof v?.name !== 'string' || !v.name.trim() || v.name.trim().length > 60) return { message: 'Give every variant a name (up to 60 characters).', field: 'variants' }
+    if (typeof v?.name !== 'string' || !v.name.trim() || v.name.trim().length > VARIANT_NAME_MAX) return { message: `Give every variant a name (up to ${VARIANT_NAME_MAX} characters).`, field: 'variants' }
     if (!isInt(v.price, 1, MAX_PRICE)) return { message: `Give every variant a price from $0.01 to $${MAX_PRICE / 100}.`, field: 'variants' }
   }
   if (dupes(i.variants.map((v) => v.name))) return { message: 'Variant names must be different.', field: 'variants' }
@@ -361,7 +459,7 @@ function validateNewItem(i: CreateCatalogItemRequest): { message: string; field?
     if (f.kind === 'selection') {
       if (!Array.isArray(f.options) || f.options.length === 0 || f.options.length > 50) return { message: `Add at least one option to ${f.name.trim()}.`, field: 'fields' }
       for (const o of f.options) {
-        if (typeof o?.name !== 'string' || !o.name.trim() || o.name.trim().length > 60) return { message: `Name every option in ${f.name.trim()}.`, field: 'fields' }
+        if (typeof o?.name !== 'string' || !o.name.trim() || o.name.trim().length > 80) return { message: `Name every option in ${f.name.trim()}.`, field: 'fields' }
         if (!isInt(o.surcharge, 0, MAX_PRICE)) return { message: `Check the upcharges in ${f.name.trim()}.`, field: 'fields' }
         if (typeof o.percent !== 'number' || o.percent < 0 || o.percent > 100 || Math.round(o.percent * 100) !== o.percent * 100) return { message: `Check the percentage upcharges in ${f.name.trim()}.`, field: 'fields' }
         if (o.surcharge > 0 && o.percent > 0) return { message: `${o.name.trim()}: choose a fixed or a percentage upcharge, not both.`, field: 'fields' }

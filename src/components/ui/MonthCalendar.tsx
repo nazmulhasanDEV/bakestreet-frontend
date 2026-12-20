@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/cn'
-import { dayKeyOf } from '@/lib/time'
+import { dayKeyOf, atBakery, bakeryDay } from '@/lib/time'
 
 const monthTitle = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
 const fullDay = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -26,8 +26,8 @@ const YEARS_AHEAD = 5
 
 /** A month grid: past days disabled, today circled, the chosen day filled. */
 export function MonthCalendar({ value, onChange, min, label, disabledDays, yearPicker, bordered = true }: MonthCalendarProps) {
-  const today = dayKeyOf(new Date())
-  const start = value ? new Date(`${value}T00:00`) : new Date()
+  const today = bakeryDay()
+  const start = value ? new Date(`${value}T00:00`) : atBakery()
   const [month, setMonth] = useState(() => new Date(start.getFullYear(), start.getMonth(), 1))
   const [pickingYear, setPickingYear] = useState(false)
   const minDate = new Date(`${min}T00:00`)

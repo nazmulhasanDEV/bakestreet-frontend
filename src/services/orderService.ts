@@ -34,8 +34,8 @@ function filterParams(filters: Partial<OrderFilters>, params = new URLSearchPara
 }
 
 export const orderService = {
-  list: ({ view, range, date, from, to, cursor, ...filters }: ListOrdersParams) => {
-    const params = filterParams(filters, new URLSearchParams({ view, limit: String(PAGE_SIZE) }))
+  list: ({ view, range, date, from, to, limit = PAGE_SIZE, cursor, ...filters }: ListOrdersParams) => {
+    const params = filterParams(filters, new URLSearchParams({ view, limit: String(limit) }))
     if (range) params.set('range', range)
     if (date) params.set('date', date)
     if (from) params.set('from', from)

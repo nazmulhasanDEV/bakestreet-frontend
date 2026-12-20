@@ -6,6 +6,7 @@ import { ReceiptDocument } from '@/components/orders/ReceiptDocument'
 import { useStorePolicy } from '@/components/orders/useOrders'
 import { useCurrentUser } from '@/components/support/useSupport'
 import type { Order } from '@/types/orders'
+import { atBakery } from '@/lib/time'
 
 const titleDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 
@@ -39,7 +40,7 @@ export function DetailedReceiptDialog({ order, open, onOpenChange }: DetailedRec
       <ResponsiveDialog
         open={open}
         onOpenChange={onOpenChange}
-        title={`Receipt • ${order.customer.name} • ${titleDate.format(new Date(order.dueStart))}`}
+        title={`Receipt • ${order.customer.name} • ${titleDate.format(atBakery(order.dueStart))}`}
         footer={
           <button
             type="button"

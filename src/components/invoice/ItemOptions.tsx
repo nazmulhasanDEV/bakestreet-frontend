@@ -13,7 +13,8 @@ import { useCatalogItem } from '@/components/invoice/useCatalog'
 import { ApiError } from '@/services/http'
 import { PhotoGallery } from '@/components/invoice/PhotoGallery'
 import { PhotoLibraryDialog } from '@/components/invoice/PhotoLibraryDialog'
-import type { CatalogItem, CatalogOptionGroup, NoteFieldSettings, PhotoField } from '@/types/catalog'
+import { choicePrice, layerParts, offeredChoices } from '@/lib/optionPricing'
+import type { CatalogChoice, CatalogItem, CatalogOptionGroup, NoteFieldSettings, PhotoField } from '@/types/catalog'
 import { EMPTY_NOTES, type InvoiceLine, type LineNotes, type LineOption, type LinePhoto } from '@/components/invoice/draft'
 
 const MAX_QTY = 999
@@ -31,7 +32,7 @@ function Panel({ title, icon, defaultOpen = true, children }: { title: ReactNode
         onClick={() => setOpen((v) => !v)}
         className="flex min-h-16 w-full items-center justify-between gap-3 rounded px-4 text-left transition-colors duration-150 active:bg-black/5 lg:hover:bg-bg"
       >
-        <h2 id={id} className="flex items-center gap-2 text-base font-semibold text-text">
+        <h2 id={id} className="flex min-w-0 items-center gap-2 text-base font-semibold text-text">
           {icon}
           {title}
         </h2>
@@ -135,17 +136,42 @@ interface Selection {
   customPrice: string
 }
 
+/** One thing to pick: a group, or one layer of it (a double cake takes two flavors, each its own section). */
+interface Slot {
+  /** The group's id, or "id:1" for its second layer… */
+  key: string
+  group: CatalogOptionGroup
+  /** "Flavor", "Layer-1 Flavor", "Filling 2" */
+  label: string
+  part: { part?: string }
+}
+
+const slot = (group: CatalogOptionGroup, n = 0, part = ''): Slot => ({
+  key: n ? `${group.id}:${n}` : group.id,
+  group,
+  label: !part ? group.name : group.layered === 'filling' ? part : `${part} ${group.name}`,
+  part: part ? { part } : {},
+})
+
+/** What the item asks with the chosen size: groups it doesn't offer are left out, flavors come once per layer. */
+const slotsFor = (item: CatalogItem, size: CatalogChoice | null) =>
+  item.optionGroups
+    .filter((g) => g.choices.length === 0 || offeredChoices(g, size).length > 0)
+    .flatMap((g) => layerParts(g, size).map((part, n) => slot(g, n, part)))
+
+const NOTHING: Selection = { choiceId: null, customName: '', customPrice: '' }
+
 /** Turns one group's selection into a line option, or the reasons it can't be one yet. */
-/** `basePrice`: the chosen size's price, for add-ons priced as a percent of it. */
-function resolve(group: CatalogOptionGroup, sel: Selection, basePrice = 0): { option: LineOption | null; errors: { name: string | null; price: string | null } } {
+/** `size`, `basePrice`: the chosen size and its price, for what add-ons cost with it. */
+function resolve({ group, part }: Slot, sel: Selection, size: CatalogChoice | null = null, basePrice = 0): { option: LineOption | null; errors: { name: string | null; price: string | null } } {
   if (sel.choiceId !== CUSTOM) {
     const c = group.choices.find((ch) => ch.id === sel.choiceId)
-    const price = c?.percent ? Math.round((basePrice * c.percent) / 100) : (c?.price ?? 0)
-    return { option: c ? { groupId: group.id, groupName: group.name, choiceId: c.id, name: c.name, price } : null, errors: { name: null, price: null } }
+    const price = c ? choicePrice(c, size, basePrice) : null
+    return { option: c && price !== null ? { groupId: group.id, groupName: group.name, ...part, choiceId: c.id, name: c.name, price } : null, errors: { name: null, price: null } }
   }
   const errors = customErrors(sel.customName, sel.customPrice)
   const price = sel.customPrice.trim() ? parseFee(sel.customPrice)! : 0
-  return { option: errors.name || errors.price ? null : { groupId: group.id, groupName: group.name, choiceId: null, name: sel.customName.trim(), price }, errors }
+  return { option: errors.name || errors.price ? null : { groupId: group.id, groupName: group.name, ...part, choiceId: null, name: sel.customName.trim(), price }, errors }
 }
 
 /** A custom choice: a name, and an optional surcharge (blank = no extra charge). */
@@ -161,14 +187,23 @@ function customErrors(name: string, price: string): { name: string | null; price
 /** "Dietary-options-" → "Dietary options", for "Enter …" and "Add Custom …". */
 const plainName = (name: string) => name.replace(/-/g, ' ').replace(/\s+/g, ' ').trim()
 
-function initialSelection(group: CatalogOptionGroup, line?: InvoiceLine): Selection {
-  const saved = line?.options.find((o) => o.groupId === group.id)
+function initialSelection(group: CatalogOptionGroup, saved?: LineOption): Selection {
   if (saved && saved.choiceId === null) return { choiceId: CUSTOM, customName: saved.name, customPrice: saved.price ? (saved.price / 100).toFixed(2) : '' }
   if (saved && group.choices.some((c) => c.id === saved.choiceId)) return { choiceId: saved.choiceId, customName: '', customPrice: '' }
   // The catalog's usual choice, or the only one there is.
   // (Never for an optional group: skipping it must stay the default.)
   const only = group.choices.length === 1 && !group.allowCustom && group.required !== false ? group.choices[0]!.id : null
   return { choiceId: group.defaultChoiceId ?? only, customName: '', customPrice: '' }
+}
+
+/** Every group's picks: what the line has (one or more per group), else the usual choice. */
+function initialSelections(item: CatalogItem, line?: InvoiceLine): Record<string, Selection> {
+  return Object.fromEntries(
+    item.optionGroups.flatMap((g) => {
+      const saved = line?.options.filter((o) => o.groupId === g.id) ?? []
+      return saved.length ? saved.map((o, n) => [slot(g, n).key, initialSelection(g, o)]) : [[g.id, initialSelection(g)]]
+    }),
+  )
 }
 
 /** Once a section is done its header reads "✓ FILLING | Chocolate Buttercream". */
@@ -361,31 +396,35 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (che
   )
 }
 
-function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGroup; sel: Selection; onChange: (sel: Selection) => void; touched: boolean }) {
+/** A choice's price with the chosen size: "$3.00", "+7%", or nothing when it's free. */
+function ChoicePrice({ choice, size, always }: { choice: CatalogChoice; size: CatalogChoice | null; always: boolean }) {
+  const fixed = size ? choice.bySize?.[size.id]?.price : undefined
+  const text = fixed === undefined && choice.percent ? `+${choice.percent}%` : always || (fixed ?? choice.price) > 0 ? formatMoney(fixed ?? choice.price) : null
+  return text ? <span className="text-sm text-text-muted tabular">{text}</span> : null
+}
+
+function GroupPanel({ slot, size, sel, onChange, touched }: { slot: Slot; size: CatalogChoice | null; sel: Selection; onChange: (sel: Selection) => void; touched: boolean }) {
+  const { group, label } = slot
   const id = useId()
   const [dialogOpen, setDialogOpen] = useState(false)
-  const { option } = resolve(group, sel)
+  const { option } = resolve(slot, sel, size)
   // Once a custom value is added it takes the CUSTOM tile's place, and stays even when another choice is picked.
   const added = sel.customName.trim()
   const addedPrice = sel.customPrice.trim() ? (parseFee(sel.customPrice) ?? 0) : 0
 
   return (
-    <Panel title={option ? <DoneHeading label={group.name} value={option.name} /> : `Select ${group.name}${group.required === false ? ' (optional)' : ''}`}>
+    <Panel title={option ? <DoneHeading label={label} value={option.name} /> : `Select ${label}${group.required === false ? ' (optional)' : ''}`}>
       {group.description ? <p className="-mt-2 mb-4 text-sm text-text-muted">{group.description}</p> : null}
       <fieldset>
-        <legend className="sr-only">{group.name}</legend>
+        <legend className="sr-only">{label}</legend>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-6">
-          {group.choices.map((c) => (
+          {offeredChoices(group, size).map((c) => (
             <label key={c.id} className={choiceTile}>
               <input type="radio" name={id} value={c.id} checked={sel.choiceId === c.id} onChange={() => onChange({ ...sel, choiceId: c.id })} className="sr-only" />
               <span className="text-[15px] leading-6 text-text uppercase">{c.name}</span>
               {c.description ? <span className="text-xs leading-5 text-text">{c.description}</span> : null}
               {/* Add-ons only show a price when they cost extra. */}
-              {c.percent ? (
-                <span className="text-sm text-text-muted tabular">+{c.percent}%</span>
-              ) : group.kind === 'base' || c.price > 0 ? (
-                <span className="text-sm text-text-muted tabular">{formatMoney(c.price)}</span>
-              ) : null}
+              <ChoicePrice choice={c} size={size} always={group.kind === 'base'} />
             </label>
           ))}
           {group.allowCustom && added ? (
@@ -421,7 +460,7 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
         </div>
       </fieldset>
 
-      {group.required === false && sel.choiceId ? (
+      {group.required === false && option ? (
         <button
           type="button"
           onClick={() => onChange({ ...sel, choiceId: null })}
@@ -430,9 +469,9 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
           Clear {plainName(group.name).toLowerCase()} (it&apos;s optional)
         </button>
       ) : null}
-      {touched && !sel.choiceId && group.required !== false ? (
+      {touched && !option && group.required !== false ? (
         <p role="alert" className="mt-4 text-sm text-danger">
-          Select a {plainName(group.name).toLowerCase()}.
+          Select a {plainName(label).toLowerCase()}.
         </p>
       ) : null}
 
@@ -456,9 +495,7 @@ function GroupPanel({ group, sel, onChange, touched }: { group: CatalogOptionGro
 
 function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogItem } & Omit<ItemOptionsProps, 'itemId'>) {
   const editing = Boolean(line)
-  const [selections, setSelections] = useState<Record<string, Selection>>(() =>
-    Object.fromEntries(item.optionGroups.map((g) => [g.id, initialSelection(g, line)])),
-  )
+  const [selections, setSelections] = useState<Record<string, Selection>>(() => initialSelections(item, line))
   const [qtyText, setQtyText] = useState(String(line?.quantity ?? 1))
   const [taxable, setTaxable] = useState(line?.taxable ?? item.taxable)
   const [touched, setTouched] = useState(false)
@@ -480,8 +517,10 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
 
   // The size first (the base group leads), then add-ons that may be a percent of it.
   const baseGroup = item.optionGroups.find((g) => g.kind === 'base')
-  const basePrice = baseGroup ? (resolve(baseGroup, selections[baseGroup.id]!).option?.price ?? 0) : 0
-  const options = item.optionGroups.map((g) => resolve(g, selections[g.id]!, basePrice).option)
+  const base = baseGroup ? resolve(slot(baseGroup), selections[baseGroup.id]!).option : null
+  const size = baseGroup?.choices.find((c) => c.id === base?.choiceId) ?? null
+  const slots = slotsFor(item, size)
+  const options = slots.map((s) => resolve(s, selections[s.key] ?? NOTHING, size, base?.price).option)
   const photosDone = !item.photoField?.required || photos.length > 0
   // Required Notes-tab fields (set on Add Field) must be filled in too.
   const notesDone = (['specialRequest', 'inscription'] as const).every(
@@ -489,11 +528,11 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
   )
   // "Have Surcharge For Photo Upload": once, as soon as a photo is attached.
   const photoSurcharge = photos.length > 0 ? (item.photoField?.surcharge ?? 0) : 0
-  // Groups added with "Field is Required" off may be left empty.
-  const complete = options.every((o, i) => o || item.optionGroups[i]!.required === false) && photosDone && notesDone
+  // Groups added with "Field is Required" off may be left empty (but not one layer of two).
+  const skippable = (g: CatalogOptionGroup) => g.required === false && !options.some((o) => o?.groupId === g.id)
+  const complete = options.every((o, i) => o || skippable(slots[i]!.group)) && photosDone && notesDone
   const valid = removing || (complete && !qtyError)
   // The total shows as soon as the price-setting choice is made; add-ons join it as they're picked.
-  const base = options.find((o, i) => o && item.optionGroups[i]!.kind === 'base')
   const total = base && !qtyError ? (options.reduce((sum, o) => sum + (o?.price ?? 0), 0) + photoSurcharge) * qty : 0
 
   function save() {
@@ -505,8 +544,13 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
     onSave({ itemId: item.id, name: item.name, imageUrl: item.imageUrl, quantity: qty, options: options.filter((o): o is LineOption => o !== null), notes: trimmed, photos, ...(photoSurcharge ? { photoSurcharge } : {}), taxable })
   }
 
-  // With a Notes tab, the bottom button walks through it first ("Continue"), then saves.
+  // With a Notes tab, the bottom button walks through it first ("Continue"), then saves (phones too).
   const continuing = hasNotes && tab === 'options' && !removing
+  function primary() {
+    if (!continuing) return save()
+    setTab('notes')
+    document.getElementById('item-notes-top')?.scrollIntoView({ block: 'start' })
+  }
 
   const saveLabel = removing ? 'Remove' : formatMoney(total)
   const qtyInput = (id: string, className: string) => (
@@ -556,7 +600,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
       </Header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="grid items-start gap-4 p-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-8 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,2.6fr)] lg:gap-[clamp(1rem,8vw,10rem)]">
+        <div className="grid grid-cols-1 items-start gap-4 p-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] md:pb-8 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,2.6fr)] lg:gap-[clamp(1rem,8vw,10rem)]">
           <Preview item={item} photos={photos} onOpen={() => setGalleryOpen(true)} />
 
           <div className="space-y-4">
@@ -576,8 +620,8 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
               <NotesPanel item={item} notes={notes} onChange={setNotes} touched={touched} />
             ) : (
               <>
-                {item.optionGroups.map((g) => (
-                  <GroupPanel key={g.id} group={g} sel={selections[g.id]!} onChange={(sel) => setSelections((all) => ({ ...all, [g.id]: sel }))} touched={touched} />
+                {slots.map((s) => (
+                  <GroupPanel key={s.key} slot={s} size={size} sel={selections[s.key] ?? NOTHING} onChange={(sel) => setSelections((all) => ({ ...all, [s.key]: sel }))} touched={touched} />
                 ))}
 
                 {item.photoField ? (
@@ -596,11 +640,7 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
 
             <button
               type="button"
-              onClick={() => {
-                if (!continuing) return save()
-                setTab('notes')
-                document.getElementById('item-notes-top')?.scrollIntoView({ block: 'start' })
-              }}
+              onClick={primary}
               disabled={continuing ? !complete : !valid}
               className="hidden h-11 w-full items-center justify-center rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-md transition-colors duration-150 active:bg-accent-hover disabled:bg-border disabled:text-text-muted disabled:shadow-none md:flex lg:hover:enabled:bg-accent-hover"
             >
@@ -646,11 +686,11 @@ function OptionsForm({ item, line, onClose, onSave, onRemove }: { item: CatalogI
         {qtyInput(qtyMobileId, 'shrink-0')}
         <button
           type="button"
-          onClick={save}
-          disabled={!valid}
+          onClick={primary}
+          disabled={continuing ? !complete : !valid}
           className="flex h-12 flex-1 items-center justify-center gap-2 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover disabled:bg-border disabled:text-text-muted disabled:shadow-none"
         >
-          {removing ? 'Remove' : <>Save · <span className="tabular">{formatMoney(total)}</span></>}
+          {removing ? 'Remove' : continuing ? 'Continue' : <>Save · <span className="tabular">{formatMoney(total)}</span></>}
         </button>
       </div>
     </>

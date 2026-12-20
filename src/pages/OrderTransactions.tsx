@@ -7,8 +7,9 @@ import { Tip } from '@/components/ui/DetailSection'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatMoney } from '@/lib/money'
 import { ApiError } from '@/services/http'
-import { REFUND_REASONS, type Order, type PaymentMethod } from '@/types/orders'
+import { REFUND_REASON_NAMES, REFUND_REASONS, type Order, type PaymentMethod } from '@/types/orders'
 import { initials } from '@/lib/initials'
+import { atBakery } from '@/lib/time'
 
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
@@ -41,7 +42,7 @@ function entries(order: Order): Entry[] {
       at: r.refundedAt,
       amount: -r.amount,
       label: 'Refund',
-      detail: [REFUND_REASONS.find((x) => x.value === r.reason)?.label, r.note].filter(Boolean).join(' · '),
+      detail: [REFUND_REASONS.find((x) => x.value === r.reason)?.label ?? REFUND_REASON_NAMES[r.reason], r.note].filter(Boolean).join(' · '),
       icon: Undo2,
       by: r.refundedBy,
     })),
@@ -50,7 +51,7 @@ function entries(order: Order): Entry[] {
 
 function TransactionRow({ entry }: { entry: Entry }) {
   const { label, icon: Icon } = entry
-  const at = new Date(entry.at)
+  const at = atBakery(entry.at)
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded border border-border-subtle bg-surface px-4 py-4 sm:grid-cols-[8rem_6rem_minmax(0,1fr)_auto] sm:gap-x-6">
       <p className="text-xs tracking-wider text-text uppercase">
