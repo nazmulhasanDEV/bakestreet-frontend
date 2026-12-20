@@ -1,19 +1,18 @@
 import { usePageTitle } from '@/customer/lib/usePageTitle'
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CardFields } from '@/customer/components/checkout/CardFields'
-import { cardBrand, cardProblems, EMPTY_CARD, type CardInput } from '@/customer/lib/card'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { CardPayment, type PaidCard } from '@/customer/components/checkout/CardPayment'
 import { CartLines } from '@/customer/components/checkout/CartLines'
 import { DateField } from '@/customer/components/checkout/DateField'
+import { Section } from '@/customer/components/checkout/Section'
 import { PhoneField } from '@/customer/components/checkout/PhoneField'
 import { useHome } from '@/customer/components/home/useHome'
 import { OutlinedSelect } from '@/customer/components/item/OutlinedSelect'
 import { OutlinedText } from '@/customer/components/item/OutlinedText'
 import { ErrorAlert } from '@/customer/components/ui/ErrorAlert'
 import { cn } from '@/lib/cn'
-import { cartAvailableOn, cartTotal, contactProblems, DEPOSIT_RATE, depositAllowed, earliestDay, phoneE164, timeSlots } from '@/customer/lib/checkout'
+import { cartAvailableOn, cartTotal, contactProblems, DEPOSIT_RATE, depositAllowed, earliestDay, formatPhoneInput, phoneE164, timeSlots } from '@/customer/lib/checkout'
 import { formatPrice } from '@/customer/lib/shop'
 import { ApiError } from '@/services/http'
 import { storefrontService } from '@/customer/services/storefrontService'
@@ -40,7 +39,8 @@ export function CheckoutPage() {
     )
   }
   if (!cart.data.lines.length) return <Message title="Your cart is empty." text="Add something from the shop to check out." />
-  return <CheckoutForm cart={cart.data} />
+  if (cart.data.booking) return <Navigate to={`/booking/${encodeURIComponent(id)}`} replace />
+  return <CheckoutForm key={cart.data.id} cart={cart.data} />
 }
 
 const brandButton = 'flex h-10 items-center rounded bg-brand px-5 text-sm font-medium tracking-wider text-white uppercase shadow-raised transition-colors duration-150 hover:bg-brand-hover'
@@ -60,16 +60,6 @@ function Message({ title, text, children }: { title: string; text: string; child
   )
 }
 
-/** A grey 12px spaced-caps label over a white card; 32px between sections (the first follows the title directly). */
-function Section({ label, children, first, headingClassName }: { label: string; children: ReactNode; first?: boolean; headingClassName?: string }) {
-  return (
-    <section aria-label={label} className={first ? undefined : 'my-8'}>
-      <h2 className={cn('text-xs leading-6 tracking-[1px] text-muted uppercase', headingClassName)}>{label}</h2>
-      {children}
-    </section>
-  )
-}
-
 function CheckoutForm({ cart }: { cart: Cart }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -80,14 +70,15 @@ function CheckoutForm({ cart }: { cart: Cart }) {
 
   const [storeId, setStoreId] = useState<string | null>(null)
   const store = stores.find((s) => s.id === storeId) ?? stores[0]
-  const [date, setDate] = useState<string | null>(null)
+  // A quote's checkout starts with its day and who asked for it.
+  const contact = cart.quote?.contact
+  const [date, setDate] = useState<string | null>(cart.quote?.eventDate ?? null)
   const [time, setTime] = useState('')
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('+1 ')
+  const [firstName, setFirstName] = useState(contact?.firstName ?? '')
+  const [lastName, setLastName] = useState(contact?.lastName ?? '')
+  const [email, setEmail] = useState(contact?.email ?? '')
+  const [phone, setPhone] = useState(formatPhoneInput(contact?.phone ?? ''))
   const [payment, setPayment] = useState<'full' | 'deposit'>('full')
-  const [card, setCard] = useState<CardInput>(EMPTY_CARD)
   const [tried, setTried] = useState(false)
 
   // A picked day the cart can no longer make (an item was added / changed) is dropped.
@@ -109,7 +100,7 @@ function CheckoutForm({ cart }: { cart: Cart }) {
     onSuccess: setCart,
   })
   const checkout = useMutation({
-    mutationFn: () =>
+    mutationFn: (card: PaidCard) =>
       storefrontService.checkout({
         cartId: cart.id,
         fulfillment: 'pickup',
@@ -121,19 +112,18 @@ function CheckoutForm({ cart }: { cart: Cart }) {
         email: email.trim(),
         phone: phoneE164(phone)!,
         payment: pay,
-        card: { brand: cardBrand(card.number), last4: card.number.replace(/\D/g, '').slice(-4) },
+        card,
       }),
     onSuccess: (order) => {
-      queryClient.setQueryData(['storefront', 'cart'], { id: '', lines: [], count: 0 })
       void queryClient.invalidateQueries({ queryKey: ['storefront', 'cart'], exact: true })
       navigate(`/order/${order.orderId}`, { state: order })
     },
   })
 
-  function submit() {
+  function submit(card: PaidCard | null) {
     setTried(true)
-    if (problems.length || Object.keys(cardProblems(card)).length || !store) return
-    checkout.mutate()
+    if (problems.length || !card || !store) return
+    checkout.mutate(card)
   }
 
   const banner = tried && problems.length ? problems.join(' ') : checkout.error ? (checkout.error instanceof ApiError ? checkout.error.message : "Couldn't take the payment. Please try again.") : null
@@ -150,7 +140,7 @@ function CheckoutForm({ cart }: { cart: Cart }) {
       </div>
 
       <Section label="Items" first>
-        <CartLines lines={cart.lines} busy={change.isPending} onQuantity={(line, quantity) => change.mutate({ line, quantity })} onRemove={(line) => change.mutate({ line, quantity: null })} />
+        <CartLines fixed={Boolean(cart.quote)} lines={cart.lines} busy={change.isPending} onQuantity={(line, quantity) => change.mutate({ line, quantity })} onRemove={(line) => change.mutate({ line, quantity: null })} />
         {change.error ? (
           <p role="alert" className="mt-2 text-sm text-danger">
             {change.error.message}
@@ -261,45 +251,12 @@ function CheckoutForm({ cart }: { cart: Cart }) {
       {banner ? <ErrorAlert className="mt-8">{banner}</ErrorAlert> : null}
 
       <Section label="Card Details" headingClassName="mb-[4.2px]">
-        <div className="rounded bg-surface px-4 pt-6 pb-8">
-          {/* On the site this block is Stripe's card form (an embedded frame, 287px tall). */}
-          <div className={cn('-my-1 min-h-[409px] sm:min-h-[287px]', !(tried && Object.keys(cardProblems(card)).length) && 'sm:h-[287px]')}>
-            <CardFields value={card} onChange={setCard} showErrors={tried} />
-            <p className="mt-2 text-sm leading-[1.45] text-muted sm:mt-0">By providing your card information, you allow The Bakery House to charge your card for future payments in accordance with their terms.</p>
-          </div>
-          <div className="mt-2 mb-4">
-            <p className="mb-[5.32px] text-[0.95rem] leading-[1.43] tracking-[0.162792px] text-muted">
-              By selecting the button below, I agree to the{' '}
-              <Link to="/store-policy" className="text-brand underline">
-                Cancelation, Refund &amp; Store Policies
-              </Link>{' '}
-              and I acknowledge the{' '}
-              <a href="https://bakestreet.co/privacy-policy" target="_blank" rel="noreferrer" className="text-brand underline">
-                Privacy Policy
-              </a>{' '}
-              and{' '}
-              <a href="https://bakestreet.co/terms-of-service" target="_blank" rel="noreferrer" className="text-brand underline">
-                Terms of Service
-              </a>
-              .
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={checkout.isPending}
-            className="flex h-[42px] w-full items-center justify-center gap-2 rounded bg-brand px-[22px] py-2 text-[0.9375rem] leading-[1.75] font-medium tracking-[0.02857em] text-white uppercase shadow-raised transition-colors duration-150 hover:enabled:bg-brand-hover disabled:opacity-80"
-          >
-            {checkout.isPending ? <Loader2 size={18} className="animate-spin" aria-hidden /> : null}
-            Pay {formatPrice(dueNow)}
-          </button>
-        </div>
+        <CardPayment amount={dueNow} busy={checkout.isPending} onPay={submit} />
       </Section>
     </div>
   )
 }
 
-/** "Phone" with the 🇺🇸 +1 prefix, formatted as typed: +1 (610) 525-4139. */
 function Skeleton() {
   return (
     <div className="mx-auto max-w-[852px] space-y-6 px-4 pt-10" aria-busy="true" aria-label="Loading">

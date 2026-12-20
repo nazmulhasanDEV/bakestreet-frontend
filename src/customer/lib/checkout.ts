@@ -20,6 +20,15 @@ function hourLabel(h: number): string {
   return h < 12 ? `${h}am` : `${h - 12}pm`
 }
 
+/** "10:00-11:00" → "10am - 11am", "18:30-20:00" → "6:30pm - 8pm"; a single time when both are the same. */
+export function slotLabel(slot: string): string {
+  const [start, end] = slot.split('-').map((t) => {
+    const [h, m] = t.split(':').map(Number) as [number, number]
+    return m ? `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}` : hourLabel(h)
+  })
+  return start === end ? start! : `${start} - ${end}`
+}
+
 export interface TimeSlot {
   /** "08:00-09:00" */
   value: string

@@ -76,7 +76,7 @@ function cakePremium(size: string): Premium | undefined {
 }
 
 function cupcakesIn(size: string): number {
-  const s = size.trim().toLowerCase()
+  const s = size.trim().toLowerCase().replace(/^(pack|box|set) of\s+/, '')
   const n = /^(\d+)(?:$|[\s-]*(?:pack|pk|ct|count|cupcakes?|pieces?|pcs?)\b)/.exec(s)
   return n ? Math.max(1, Number(n[1])) : /half[\s-]*dozen/.test(s) ? 6 : s.includes('dozen') ? 12 : 1
 }

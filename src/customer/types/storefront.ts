@@ -184,6 +184,107 @@ export interface Cart {
   lines: CartLine[]
   /** Number of pieces (the badge on the cart icon). */
   count: number
+  /** Set when a quote is being paid for: its day, and who asked for it. */
+  quote?: { id: string; eventDate: string; contact: { firstName: string; lastName: string; email: string; phone: string } }
+  /** Set for a booking (a class or an event): its place and time are fixed. `time` is "HH:MM-HH:MM". */
+  booking?: { storeId: string; date: string; time: string }
+}
+
+/** Something ordered or quoted, as the customer sees it. */
+export interface OrderedItem {
+  id: string
+  name: string
+  quantity: number
+  imageUrl: string | null
+  options: { label: string; value: string }[]
+  /** For all of them, in cents. */
+  total: number
+}
+
+/** GET /api/storefront/orders/{id} : an order, for whoever has its address. Money is in cents. */
+export interface CustomerOrder {
+  id: string
+  number: number
+  /** completed: its pickup / delivery time has passed. */
+  status: 'open' | 'completed' | 'canceled'
+  /** "June P." */
+  name: string
+  /** The last 4 digits of the phone number. */
+  pickupCode: string
+  placedAt: string
+  items: OrderedItem[]
+  fulfillment: {
+    type: 'pickup' | 'delivery' | 'to-go'
+    /** YYYY-MM-DD and "HH:MM-HH:MM", on the bakery's clock. */
+    date: string
+    time: string
+    /** The store. */
+    street: string
+    cityLine: string
+    /** Where it's delivered; null for pickups. */
+    address: string | null
+    instructions: string | null
+  }
+  payment: { subtotal: number; discount: number; delivery: number; tip: number; tax: number; total: number; paid: number; due: number; dueDate: string; refunded: number }
+  payments: { id: string; method: string; amount: number; at: string }[]
+  refunds: { id: string; amount: number; at: string }[]
+  /** Whether "SEND MESSAGE" is offered (not long after the order, unless the bakery wrote recently). */
+  canMessage: boolean
+}
+
+/** POST /api/storefront/orders/{id}/payment : pay the balance. `amount` is what the customer was shown. */
+export interface PayBalanceRequest {
+  amount: number
+  card: CheckoutRequest['card']
+}
+
+/** GET /api/storefront/quotes/{id} */
+export interface CustomerQuote {
+  id: string
+  /** pending: no price yet. unavailable: withdrawn by the bakery. */
+  status: 'pending' | 'active' | 'expired' | 'unavailable'
+  firstName: string
+  eventDate: string
+  photos: string[]
+  details: string
+  servings: number
+  location: string
+  budget: number
+  expiresAt: string | null
+  /** What's quoted (empty while pending). */
+  items: OrderedItem[]
+  pickup: boolean
+  delivery: boolean
+  /** Set once it's ordered. */
+  orderId: string | null
+}
+
+/** Chats: /api/storefront/{orders|quotes}/{id}/messages */
+export interface ChatMessage {
+  id: string
+  author: 'staff' | 'customer'
+  body: string
+  attachment: { name: string; type: string; url: string } | null
+  createdAt: string
+}
+
+export interface SendMessageRequest {
+  body: string
+  attachment?: { name: string; type: string; url: string }
+}
+
+/** A signed-in customer. */
+export interface Account {
+  name: string
+  email: string
+}
+
+export type OrdersTab = 'open' | 'completed'
+
+/** GET /api/storefront/my/orders?tab= (401 when not signed in) */
+export interface MyOrdersResponse {
+  customer: Account
+  orders: CustomerOrder[]
 }
 
 /** POST /api/storefront/checkout: pay for the cart (pickup only for now, as on the site). */

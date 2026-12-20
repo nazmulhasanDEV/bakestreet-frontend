@@ -5,7 +5,12 @@ import { HomePage } from '@/customer/pages/HomePage'
 import { ItemPage } from '@/customer/pages/ItemPage'
 import { GalleryPage } from '@/customer/pages/GalleryPage'
 import { AccessibilityPage, EventsPage, FaqPage, FlavorsPage, NotFoundPage, StorePolicyPage } from '@/customer/pages/InfoPages'
-import { NotBuiltYet } from '@/customer/pages/NotBuiltYet'
+import { LoginPage, SignInLinkPage } from '@/customer/pages/LoginPage'
+import { MyOrdersPage } from '@/customer/pages/MyOrdersPage'
+import { BalancePage } from '@/customer/pages/order/BalancePage'
+import { BookingPage } from '@/customer/pages/order/BookingPage'
+import { OrderPage } from '@/customer/pages/order/OrderPage'
+import { ReceiptPage } from '@/customer/pages/order/ReceiptPage'
 import { PaymentStatusPage } from '@/customer/pages/PaymentStatusPage'
 import { ShopPage } from '@/customer/pages/ShopPage'
 import { ContactStep } from '@/customer/pages/quote/ContactStep'
@@ -13,6 +18,7 @@ import { CustomizeStep } from '@/customer/pages/quote/CustomizeStep'
 import { DesignStart, LifestageStep, OccasionStep, PhotoStep, UploadStep } from '@/customer/pages/quote/DesignSteps'
 import { EventStep } from '@/customer/pages/quote/EventStep'
 import { GetQuoteLayout } from '@/customer/pages/quote/GetQuoteLayout'
+import { QuotePage } from '@/customer/pages/quote/QuotePage'
 import { SearchStep } from '@/customer/pages/quote/SearchStep'
 import { VerifyPage } from '@/customer/pages/quote/VerifyPage'
 
@@ -46,10 +52,18 @@ export default function App() {
           <Route path="faq" element={<FaqPage />} />
           <Route path="events" element={<EventsPage />} />
           <Route path="payment-status" element={<PaymentStatusPage />} />
-          {/* Opened from emails / after paying; being rebuilt from the site's code next. */}
-          {['order/:id', 'order/:id/balance-payment', 'quote/:id', 'requests/:id', 'receipt/:id', 'booking/:id'].map((path) => (
-            <Route key={path} path={path} element={<NotBuiltYet />} />
-          ))}
+          {/* Opened from emails and texts, or after paying. */}
+          <Route path="order/:id" element={<OrderPage />} />
+          <Route path="order/:id/balance-payment" element={<BalancePage />} />
+          <Route path="receipt/:id" element={<ReceiptPage />} />
+          <Route path="quote/:id" element={<QuotePage />} />
+          <Route path="requests/:id" element={<QuotePage />} />
+          <Route path="booking/:id" element={<BookingPage />} />
+          <Route path="login" element={<LoginPage />} />
+          <Route path="my" element={<Navigate to="/my/orders" replace />} />
+          <Route path="my/dashboard" element={<Navigate to="/my/orders" replace />} />
+          <Route path="my/orders" element={<MyOrdersPage />} />
+          <Route path="my/sign-in" element={<SignInLinkPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

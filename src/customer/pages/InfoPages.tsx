@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, Home } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useHome } from '@/customer/components/home/useHome'
+import { LoadingBar as Loading } from '@/customer/components/ui/LoadingBar'
 import { cn } from '@/lib/cn'
 import { formatPhone } from '@/customer/lib/format'
 import { STORE_POLICY, STORE_POLICY_INTRO } from '@/customer/lib/storePolicy'
@@ -14,14 +15,6 @@ const H1 = 'mb-[11px] text-[32px] leading-[1.167] font-bold tracking-[-0.5px] te
 /** Material UI's Container sizes: lg = 1200px wide, md = 900px, with 16px / 24px side padding. */
 const LG = 'mx-auto max-w-[1200px] px-4 sm:px-6'
 const MD = 'mx-auto max-w-[900px] px-4 sm:px-6'
-
-function Loading({ label }: { label: string }) {
-  return (
-    <div role="progressbar" aria-label={label} className="h-1 overflow-hidden bg-[#daa2a9]">
-      <div className="h-full w-2/5 animate-[indeterminate_1.4s_ease-in-out_infinite] bg-brand" />
-    </div>
-  )
-}
 
 /** /flavors — "Cake Flavors" and "Cake Fillings" side by side (stacked on phones), A–Z. */
 export function FlavorsPage() {

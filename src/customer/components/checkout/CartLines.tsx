@@ -8,10 +8,12 @@ interface CartLinesProps {
   busy: boolean
   onQuantity: (line: CartLine, quantity: number) => void
   onRemove: (line: CartLine) => void
+  /** A quote's items: their number and price are agreed, so there's nothing to change. */
+  fixed?: boolean
 }
 
 /** ITEMS: photo, name, what was picked, the line's price with 🗑, and − n + on the right. */
-export function CartLines({ lines, busy, onQuantity, onRemove }: CartLinesProps) {
+export function CartLines({ lines, busy, onQuantity, onRemove, fixed }: CartLinesProps) {
   const round = 'flex size-7 sm:size-[34px] shrink-0 items-center justify-center rounded-full border transition-colors duration-150 disabled:border-black/12 disabled:text-black/26'
   return (
     <ul className="rounded bg-surface px-3 py-2" aria-label="Items">
@@ -39,11 +41,11 @@ export function CartLines({ lines, busy, onQuantity, onRemove }: CartLinesProps)
               <div className="mt-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <p className="text-sm leading-[1.5] font-bold tracking-[0.13132px] text-ink sm:text-[15px] sm:tracking-[0.1407px]">{formatPrice(l.unitPrice * l.quantity)}</p>
-                  <button type="button" onClick={() => onRemove(l)} disabled={busy} aria-label={`Remove ${l.name}`} className="flex size-[25px] items-center justify-center rounded-full p-1 sm:size-[26px] text-[#d63031] transition-colors duration-150 hover:bg-[#d63031]/8 disabled:opacity-50">
+                  {fixed ? null : <button type="button" onClick={() => onRemove(l)} disabled={busy} aria-label={`Remove ${l.name}`} className="flex size-[25px] items-center justify-center rounded-full p-1 sm:size-[26px] text-[#d63031] transition-colors duration-150 hover:bg-[#d63031]/8 disabled:opacity-50">
                     <Trash2 size={18} />
-                  </button>
+                  </button>}
                 </div>
-                <div className="flex items-center gap-2">
+                {fixed ? <p className="text-[15px] text-muted">Qty {l.quantity}</p> : <div className="flex items-center gap-2">
                   <button type="button" onClick={() => onQuantity(l, l.quantity - 1)} disabled={busy || l.quantity <= 1} aria-label={`Fewer ${l.name}`} className={`${round} border-black/30 text-black/55 hover:enabled:bg-black/4`}>
                     <Minus size={18} />
                   </button>
@@ -53,7 +55,7 @@ export function CartLines({ lines, busy, onQuantity, onRemove }: CartLinesProps)
                   <button type="button" onClick={() => onQuantity(l, l.quantity + 1)} disabled={busy || l.quantity >= 99} aria-label={`More ${l.name}`} className={`${round} border-brand text-brand hover:enabled:bg-brand/8`}>
                     <Plus size={18} />
                   </button>
-                </div>
+                </div>}
               </div>
             </div>
           </div>

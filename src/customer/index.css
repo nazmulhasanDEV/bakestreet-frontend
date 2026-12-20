@@ -20,6 +20,14 @@
   --color-info-tint: #e5f6fd;
   --color-info-ink: #014361;
   --color-info-icon: #0288d1;
+  /* Green boxes ("Your Order has been Completed", "Delivery is available!") and red ones */
+  --color-success-tint: #edf7ed;
+  --color-success-ink: #1e4620;
+  --color-success-icon: #2e7d32;
+  --color-danger-tint: #fdeded;
+  --color-danger-ink: #5f2120;
+  /* Chat: the customer's own messages (the bakery's are on --color-band) */
+  --color-bubble: #ceb4c1;
 
   --color-ink: rgba(0, 0, 0, 0.87);
   --color-ink-strong: #222222;

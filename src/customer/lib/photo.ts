@@ -11,7 +11,11 @@ export async function toDataUrl(file: File): Promise<string> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const draw = canvas.getContext('2d')!
+  // JPEGs have no transparency: see-through parts turn white, not black.
+  draw.fillStyle = '#fff'
+  draw.fillRect(0, 0, canvas.width, canvas.height)
+  draw.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 

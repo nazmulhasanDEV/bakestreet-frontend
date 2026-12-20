@@ -15,7 +15,7 @@ npm run dev     # http://localhost:5173 (customer site) · http://localhost:5173
 - Each area loads only its own code, styles and mocks; customers never download the admin.
 - Styles are separate on purpose (`src/index.css`, `src/customer/index.css`): other colours and breakpoints under the same names. Don't import components from one area into the other; share plain helpers instead (`src/services/http.ts`, `src/lib/cn.ts`).
 - Admin links are written without `/admin` (the router adds it). To go from one area to the other use a normal `<a href>`, not a router link.
-- Old admin addresses (`/login`, `/orders`…) forward to `/admin/…` (`src/lib/areas.ts`).
+- Old admin addresses (`/orders`, `/quotes`…) forward to `/admin/…` (`src/lib/areas.ts`). `/login` is the customers' sign-in; staff use `/admin/login`.
 - The server must answer every page address with `index.html`, in production too.
 
 ## Notes for backend development

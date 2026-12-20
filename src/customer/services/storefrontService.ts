@@ -1,5 +1,7 @@
 import { apiRequest } from '@/services/http'
-import type { AddToCartRequest, Cart, CheckoutRequest, CheckoutResponse, DesignSearchResponse, EventCard, Faq, FlavorsResponse, GalleryResponse, GalleryTagResponse, ItemDetail, QuoteRequest, QuoteResponse, ShopResponse, StorefrontHome, VerifyCodeResponse } from '@/customer/types/storefront'
+import type { Account, AddToCartRequest, Cart, ChatMessage, CheckoutRequest, CheckoutResponse, CustomerOrder, CustomerQuote, DesignSearchResponse, EventCard, Faq, FlavorsResponse, GalleryResponse, GalleryTagResponse, ItemDetail, MyOrdersResponse, OrdersTab, PayBalanceRequest, QuoteRequest, QuoteResponse, SendMessageRequest, ShopResponse, StorefrontHome, VerifyCodeResponse } from '@/customer/types/storefront'
+
+export type ChatSubject = 'orders' | 'quotes'
 
 export const storefrontService = {
   home: () => apiRequest<StorefrontHome>('/storefront/home'),
@@ -29,4 +31,17 @@ export const storefrontService = {
   paymentIntent: (clientSecret: string) => apiRequest<{ status: string }>(`/storefront/payment-intents/${encodeURIComponent(clientSecret)}`),
   /** The order made from a paid cart, once it exists. */
   paymentStatus: (orderId: string, cartId: string) => apiRequest<{ orderId: string | null }>(`/storefront/payment-status?${new URLSearchParams({ orderId, cartId }).toString()}`),
+  order: (id: string) => apiRequest<CustomerOrder>(`/storefront/orders/${encodeURIComponent(id)}`),
+  payBalance: (id: string, body: PayBalanceRequest) => apiRequest<CustomerOrder>(`/storefront/orders/${encodeURIComponent(id)}/payment`, { method: 'POST', body: JSON.stringify(body) }),
+  quote: (id: string) => apiRequest<CustomerQuote>(`/storefront/quotes/${encodeURIComponent(id)}`),
+  /** PROCEED TO CHECKOUT: a cart with the quoted items. */
+  acceptQuote: (id: string) => apiRequest<{ cartId: string }>(`/storefront/quotes/${encodeURIComponent(id)}/cart`, { method: 'POST' }),
+  messages: (about: ChatSubject, id: string) => apiRequest<{ messages: ChatMessage[] }>(`/storefront/${about}/${encodeURIComponent(id)}/messages`),
+  sendMessage: (about: ChatSubject, id: string, body: SendMessageRequest) => apiRequest<{ message: ChatMessage }>(`/storefront/${about}/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify(body) }),
+  /** `link` is only sent while trying things out, when no email goes out. */
+  requestSignIn: (email: string) => apiRequest<{ link?: string }>('/storefront/sign-in', { method: 'POST', body: JSON.stringify({ email }) }),
+  completeSignIn: (token: string) => apiRequest<{ customer: Account }>('/storefront/sign-in/complete', { method: 'POST', body: JSON.stringify({ token }) }),
+  signOut: () => apiRequest<{ customer: null }>('/storefront/sign-out', { method: 'POST' }),
+  account: () => apiRequest<{ customer: Account | null }>('/storefront/account'),
+  myOrders: (tab: OrdersTab) => apiRequest<MyOrdersResponse>(`/storefront/my/orders?tab=${tab}`),
 }
