@@ -235,17 +235,19 @@ function PickOrType({
   )
 }
 
-/** "Add Custom Size": a value that isn't in the list, and what it adds to the price (optional). */
+/** "Add Custom Size": a value that isn't in the list, and what it adds to the price (optional). Item Type has no price. */
 function CustomOptionDialog({
   label,
   open,
   onOpenChange,
   onAdd,
+  withAmount = true,
 }: {
   label: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onAdd: (name: string, amount: number) => void
+  withAmount?: boolean
 }) {
   const id = useId()
   const [name, setName] = useState('')
@@ -278,7 +280,7 @@ function CustomOptionDialog({
             }}
             className="flex h-11 w-full items-center justify-center rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover disabled:bg-border-subtle disabled:text-text-faint disabled:shadow-none lg:hover:enabled:bg-accent-hover"
           >
-            Add option
+            {withAmount ? 'Add option' : 'Add item type'}
           </button>
         </div>
       }
@@ -297,30 +299,32 @@ function CustomOptionDialog({
             Name <span aria-hidden>*</span>
           </label>
         </div>
-        <div>
-          <div className="relative">
-            <label htmlFor={`${id}-amount`} className="absolute -top-2 left-2.5 z-10 bg-surface px-1 text-[11px] leading-4 text-text-muted">
-              Amount (optional)
-            </label>
-            <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-lg text-text-muted" aria-hidden>
-              $
-            </span>
-            <input
-              id={`${id}-amount`}
-              inputMode="decimal"
-              value={amountText}
-              onChange={(e) => setAmountText(e.target.value)}
-              aria-invalid={Boolean(amountProblem)}
-              aria-describedby={amountProblem ? `${id}-amount-error` : undefined}
-              className={cn(field, 'pl-8 tabular', amountProblem && 'border-danger')}
-            />
+        {withAmount ? (
+          <div>
+            <div className="relative">
+              <label htmlFor={`${id}-amount`} className="absolute -top-2 left-2.5 z-10 bg-surface px-1 text-[11px] leading-4 text-text-muted">
+                Amount (optional)
+              </label>
+              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-lg text-text-muted" aria-hidden>
+                $
+              </span>
+              <input
+                id={`${id}-amount`}
+                inputMode="decimal"
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
+                aria-invalid={Boolean(amountProblem)}
+                aria-describedby={amountProblem ? `${id}-amount-error` : undefined}
+                className={cn(field, 'pl-8 tabular', amountProblem && 'border-danger')}
+              />
+            </div>
+            {amountProblem ? (
+              <p id={`${id}-amount-error`} className="mt-1 text-xs text-danger">
+                {amountProblem}
+              </p>
+            ) : null}
           </div>
-          {amountProblem ? (
-            <p id={`${id}-amount-error`} className="mt-1 text-xs text-danger">
-              {amountProblem}
-            </p>
-          ) : null}
-        </div>
+        ) : null}
         {label === 'Size' ? (
           <p className="flex gap-3 rounded bg-info-tint px-4 py-3 text-sm leading-relaxed text-info">
             <Info size={20} className="mt-0.5 shrink-0" aria-hidden />
@@ -441,6 +445,7 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove, quote }: Cus
   const [tags, setTags] = useState<string[]>(line?.custom?.tags ?? [])
   // "Add Custom Size": which variant's window is open, and what each custom value adds.
   const [customFor, setCustomFor] = useState<string | null>(null)
+  const [customTypeOpen, setCustomTypeOpen] = useState(false)
   const [customAmounts, setCustomAmounts] = useState<Record<string, number>>(() => Object.fromEntries((line?.options ?? []).map((o) => [o.groupName, o.price])))
   const [taxable, setTaxable] = useState(line?.taxable ?? false)
   const [tab, setTab] = useState<Tab>('options')
@@ -592,6 +597,7 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove, quote }: Cus
       loading={types.isPending && !types.data}
       describedBy={chosen ? undefined : `${id}-type-hint`}
       surface="bg-bg"
+      onCustom={() => setCustomTypeOpen(true)}
     />
   )
 
@@ -850,6 +856,17 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove, quote }: Cus
           setVariants((all) => ({ ...all, [customFor]: name }))
           setCustomAmounts((all) => ({ ...all, [customFor]: amount }))
           setCustomFor(null)
+        }}
+      />
+
+      <CustomOptionDialog
+        label="Item Type"
+        withAmount={false}
+        open={customTypeOpen}
+        onOpenChange={setCustomTypeOpen}
+        onAdd={(name) => {
+          pickType(name)
+          setCustomTypeOpen(false)
         }}
       />
 
