@@ -129,7 +129,14 @@ function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): 
   if (note.length > 500) return `${name}: notes can be at most 500 characters.`
   // Choices from the item type's list may add to the typed price (a value typed by hand adds nothing).
   const kind = ITEM_TYPES.find((t) => t.name === name)
-  const extra = variants.reduce((sum, v) => sum + (kind?.variants.find((k) => k.name === v.name)?.prices?.[v.value.trim()] ?? 0), 0)
+  if (variants.some((v) => v.amount !== undefined && (!Number.isInteger(v.amount) || v.amount < 0 || v.amount > 100_000))) {
+    return `${name}: check the size, flavor and other options.`
+  }
+  // A value from the list costs what the list says; a custom one ("Add Custom Size") what was typed for it.
+  const extra = variants.reduce((sum, v) => {
+    const listed = kind?.variants.find((k) => k.name === v.name)
+    return sum + (listed?.values.includes(v.value.trim()) ? (listed.prices?.[v.value.trim()] ?? 0) : (v.amount ?? 0))
+  }, 0)
   const unit = line.custom!.price + extra
   return {
     unit,
@@ -141,6 +148,7 @@ function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): 
       unitPrice: unit,
       options: [
         ...variants.map((v) => ({ label: v.name, value: v.value.trim() })),
+        ...(line.notes?.inscription?.trim() ? [{ label: 'Inscription', value: line.notes.inscription.trim() }] : []),
         ...(note ? [{ label: 'Notes', value: note }] : []),
         ...(tags.length ? [{ label: 'Tags', value: tags.join(', ') }] : []),
         ...(photos.length ? [{ label: 'Photo', value: photos.map((p) => p!.name).join(', ') }] : []),

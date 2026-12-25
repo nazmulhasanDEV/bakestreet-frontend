@@ -1,6 +1,6 @@
 import { apiRequest } from '@/services/http'
 import type { SendOrderMessageRequest } from '@/types/orders'
-import type { ListQuotesResponse, QuoteMessagesResponse, QuoteResponse, SendQuoteMessageResponse, UpdateQuoteRequest } from '@/types/quotes'
+import type { CancelQuoteRequest, ListQuotesResponse, QuoteMessagesResponse, QuoteResponse, SendQuoteMessageResponse, SendQuoteRequest, UpdateQuoteRequest } from '@/types/quotes'
 
 export const quoteService = {
   get: (id: string) => apiRequest<QuoteResponse>(`/quotes/${encodeURIComponent(id)}`),
@@ -14,5 +14,9 @@ export const quoteService = {
   sendMessage: (id: string, input: SendOrderMessageRequest) =>
     apiRequest<SendQuoteMessageResponse>(`/quotes/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify(input) }),
   update: (id: string, input: UpdateQuoteRequest) => apiRequest<QuoteResponse>(`/quotes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
-  cancel: (id: string) => apiRequest<QuoteResponse>(`/quotes/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  /** Rejects a pending request, or withdraws a sent quote. */
+  cancel: (id: string, input: CancelQuoteRequest = {}) =>
+    apiRequest<QuoteResponse>(`/quotes/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify(input) }),
+  /** "Add Quote": prices a pending request and sends it to the customer. */
+  send: (id: string, input: SendQuoteRequest) => apiRequest<QuoteResponse>(`/quotes/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify(input) }),
 }

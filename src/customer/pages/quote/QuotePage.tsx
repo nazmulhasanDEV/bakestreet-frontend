@@ -61,7 +61,11 @@ function Unavailable({ quote }: { quote: CustomerQuote }) {
         <p className="text-base text-muted">We are unable to provide a quote at this time</p>
       </div>
       <Notice tone="error" title="Reason" className="my-8">
-        This is because we may have sent you another quote and this is a duplicate. Or, you may have informed us that you're no longer interested in a quote. If you believe this is an error, please message us below.
+        {quote.reason ? (
+          <span className="whitespace-pre-line">{quote.reason}</span>
+        ) : (
+          "This is because we may have sent you another quote and this is a duplicate. Or, you may have informed us that you're no longer interested in a quote. If you believe this is an error, please message us below."
+        )}
       </Notice>
       <Request quote={quote} />
     </div>

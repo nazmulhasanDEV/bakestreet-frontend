@@ -3,8 +3,9 @@ import { STOREFRONT_URL } from '@/mocks/storefront'
 import { getDb, save } from '@/mocks/db'
 import { createQuoteMessagesSeed, createQuotesSeed, createSentQuotesSeed, quoteExtras, sentQuoteItems } from '@/mocks/data/quotes'
 import { dayKey, parseDay, readChatMessage } from '@/mocks/handlers/orders'
+import { ITEM_TYPES } from '@/mocks/data/catalog'
 import { errorResponse, isEmptyDataForced, simulateNetwork } from '@/mocks/utils'
-import { PRODUCTION_NOTES_MAX_LENGTH, type UpdateQuoteRequest } from '@/types/quotes'
+import { CANCEL_NOTE_MAX_LENGTH, CANCEL_REASONS, PRODUCTION_NOTES_MAX_LENGTH, UNABLE_TO_FULFILL, QUOTE_DAYS, type CancelQuoteRequest, type SendQuoteRequest, type UpdateQuoteRequest } from '@/types/quotes'
 import type { ListQuotesResponse, QuoteMessage, QuoteMessagesResponse, QuoteRequest, QuoteResponse, SendQuoteMessageResponse } from '@/types/quotes'
 
 /** The quote requests (seeded on first use, so older saved demo data gets them too). */
@@ -177,15 +178,77 @@ export const quoteHandlers = [
     return HttpResponse.json<QuoteResponse>({ quote, shareUrl: shareUrl(quote) })
   }),
 
-  http.post('/api/quotes/:id/cancel', async ({ params }) => {
+  http.post('/api/quotes/:id/cancel', async ({ params, request }) => {
     const failure = await simulateNetwork()
     if (failure) return failure
     const quote = allQuotes().find((q) => q.id === params.id)
     if (!quote) return errorResponse(404, 'This quote request no longer exists.')
-    if (quote.status !== 'sent') return errorResponse(409, quote.status === 'canceled' ? 'This quote is already canceled.' : 'Only sent quotes can be canceled.')
+    if (quote.status === 'canceled') return errorResponse(409, 'This quote is already canceled.')
+    const raw = await request.text()
+    let body: CancelQuoteRequest = {}
+    try {
+      body = raw ? (JSON.parse(raw) as CancelQuoteRequest) : {}
+    } catch {
+      return errorResponse(400, 'Request body must be JSON.')
+    }
+    const reason = body.reason
+    if (reason !== undefined && !CANCEL_REASONS.includes(reason)) return errorResponse(400, 'Choose a reason.', { reason: 'Choose a reason.' })
+    const note = reason === UNABLE_TO_FULFILL && typeof body.note === 'string' ? body.note.trim() : ''
+    if (note.length > CANCEL_NOTE_MAX_LENGTH) {
+      const message = `The reason can be at most ${CANCEL_NOTE_MAX_LENGTH} characters.`
+      return errorResponse(400, message, { note: message })
+    }
+    const now = new Date().toISOString()
     quote.status = 'canceled'
-    quote.canceledAt = new Date().toISOString()
+    quote.canceledAt = now
     quote.canceledBy = getDb().user.name
+    quote.cancelReason = reason ?? null
+    quote.cancelNote = note || null
+    // The note reaches the customer as a message from the bakery.
+    if (note) (quoteThreads()[quote.id] ??= []).push({ id: `qmsg_${crypto.randomUUID()}`, quoteId: quote.id, author: 'staff', authorName: getDb().user.businessName, body: note, attachment: null, createdAt: now })
+    save()
+    return HttpResponse.json<QuoteResponse>({ quote, shareUrl: shareUrl(quote) })
+  }),
+
+  http.post('/api/quotes/:id/send', async ({ params, request }) => {
+    const failure = await simulateNetwork()
+    if (failure) return failure
+    const quote = allQuotes().find((q) => q.id === params.id)
+    if (!quote) return errorResponse(404, 'This quote request no longer exists.')
+    if (quote.status !== 'pending') return errorResponse(409, quote.status === 'sent' ? 'This quote was already sent.' : 'This quote is canceled.')
+    const { items = [] } = (await request.json().catch(() => ({}))) as Partial<SendQuoteRequest>
+    if (!items.length) return errorResponse(400, 'Add at least one item.', { items: 'Add at least one item.' })
+    for (const item of items) {
+      if (!Number.isInteger(item.price) || item.price < 1 || item.price > 1_000_000) return errorResponse(400, 'Enter a price from $0.01 to $10,000.', { price: 'Check the price.' })
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) return errorResponse(400, 'Enter a quantity from 1 to 99.', { quantity: 'Check the quantity.' })
+    }
+    const sentAt = new Date()
+    const expiresAt = new Date(sentAt.getTime() + QUOTE_DAYS * 86_400_000).toISOString()
+    const quoted = items.map((item, i) => {
+      const name = item.name.trim() || 'Custom Order'
+      // Same as "+ Custom item": the typed price plus what the chosen variants add.
+      const type = ITEM_TYPES.find((t) => t.name === name)
+      const extra = item.variants.reduce((sum, v) => {
+        const listed = type?.variants.find((x) => x.name === v.name)
+        return sum + (listed?.values.includes(v.value) ? (listed.prices?.[v.value] ?? 0) : (v.amount ?? 0))
+      }, 0)
+      const options = item.variants.map((v) => ({ label: v.name, value: v.value.trim() }))
+      if (item.inscription?.trim()) options.push({ label: 'Inscription', value: item.inscription.trim() })
+      if (item.note.trim()) options.push({ label: 'Notes', value: item.note.trim() })
+      if (item.tags?.length) options.push({ label: 'Tags', value: item.tags.join(', ') })
+      return { id: `item_${quote.id}_${i + 1}`, name, quantity: item.quantity, unitPrice: item.price + extra, imageUrl: quote.photos[0] ?? null, options }
+    })
+    quote.quote = {
+      total: quoted.reduce((sum, x) => sum + x.quantity * x.unitPrice, 0),
+      itemCount: quoted.reduce((sum, x) => sum + x.quantity, 0),
+      sentAt: sentAt.toISOString(),
+      sentBy: getDb().user.name,
+      expiresAt,
+      items: quoted as NonNullable<QuoteRequest['quote']>['items'],
+      pickup: true,
+      delivery: false,
+    }
+    quote.status = 'sent'
     save()
     return HttpResponse.json<QuoteResponse>({ quote, shareUrl: shareUrl(quote) })
   }),

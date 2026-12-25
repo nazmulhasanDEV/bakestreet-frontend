@@ -19,8 +19,11 @@ export interface CreateOrderLine {
   custom?: {
     name: string
     price: Cents
-    /** The item type's variants as answered, e.g. [{ name: "Size", value: "Jumbo" }]. No prices. */
-    variants: { name: string; value: string }[]
+    /**
+     * The item type's variants as answered, e.g. [{ name: "Size", value: "Jumbo" }]. A value from the list costs what the
+     * list says (the server looks it up); `amount` is only used for a custom one ("Add Custom Size").
+     */
+    variants: { name: string; value: string; amount?: Cents }[]
     tags: string[]
   }
 }
@@ -48,6 +51,8 @@ export type ChargePaymentType = 'full' | 'deposit'
 export interface CreateOrderRequest {
   /** Which page it came from. */
   source: 'invoice' | 'order'
+  /** "Create order" on a sent quote: the items are the quote's, at the quoted prices (`lines` is ignored). */
+  quoteId?: string
   lines: CreateOrderLine[]
   fulfillment: CreateOrderFulfillment
   customer: QuickChargeCustomer | null

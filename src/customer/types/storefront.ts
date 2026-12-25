@@ -251,6 +251,8 @@ export interface CustomerQuote {
   location: string
   budget: number
   expiresAt: string | null
+  /** unavailable: why, in the bakery's words (null when they didn't write one). */
+  reason?: string | null
   /** What's quoted (empty while pending). */
   items: OrderedItem[]
   pickup: boolean

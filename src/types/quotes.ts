@@ -47,7 +47,20 @@ export interface QuoteRequest {
   productionNotes: string | null
   canceledAt?: string
   canceledBy?: string
+  /** Why staff canceled it. */
+  cancelReason?: CancelReason | null
+  /** With "Unable to fulfill": the note sent to the customer. */
+  cancelNote?: string | null
+  /** The order made from this quote (by staff, or paid on the website). Only on GET /api/quotes/:id and edits. */
+  order?: { id: string; number: number } | null
 }
+
+/** The choices of the "Cancel Quote" dialog. */
+export const CANCEL_REASONS = ['Duplicate', 'Rejected by customer', 'Unable to fulfill'] as const
+export type CancelReason = (typeof CANCEL_REASONS)[number]
+
+/** How long the customer has to accept a sent quote. */
+export const QUOTE_DAYS = 30
 
 // GET /api/quotes?view=pending → requests still waiting for a quote, soonest event first
 // GET /api/quotes?view=active  → quotes sent that haven't expired, soonest event first
@@ -85,7 +98,35 @@ export interface UpdateQuoteRequest {
   delivery?: boolean
 }
 
-// POST /api/quotes/:id/cancel → { quote }   (sent quotes only)
+// POST /api/quotes/:id/cancel (body: { reason?, note? }) → { quote }   (rejects a pending request or withdraws a sent quote)
+export interface CancelQuoteRequest {
+  reason?: CancelReason
+  /** With "Unable to fulfill": sent to the customer as a message from the bakery. */
+  note?: string
+}
+
+/** The reason that asks for a note to the customer. */
+export const UNABLE_TO_FULFILL: CancelReason = 'Unable to fulfill'
+export const CANCEL_NOTE_MAX_LENGTH = 1000
+
+// POST /api/quotes/:id/send → { quote }   ("Add Quote" on a pending request: priced like "+ Custom item")
+export interface SendQuoteRequest {
+  items: {
+    /** The item type, e.g. "Cake". */
+    name: string
+    /** The typed price; the server adds what the chosen variants cost. */
+    price: Cents
+    quantity: number
+    /** `amount`: what a custom option ("Add Custom Size") adds; list values cost what the list says. */
+    variants: { name: string; value: string; amount?: Cents }[]
+    /** Shown to the customer. */
+    note: string
+    /** Written on the cake. */
+    inscription?: string
+    /** Decor tags ("Drip", "Topper (edible)"…). */
+    tags?: string[]
+  }[]
+}
 
 export const PRODUCTION_NOTES_MAX_LENGTH = 2000
 
