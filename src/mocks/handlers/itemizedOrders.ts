@@ -6,6 +6,7 @@ import { ITEM_TYPES } from '@/mocks/data/catalog'
 import { STORES } from '@/mocks/data/orders'
 import { dayKey, parseDay } from '@/mocks/handlers/orders'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
+import { allQuotes } from '@/mocks/handlers/quotes'
 import { BRAND_LABELS, DECLINE_LAST4, resolveCustomer } from '@/mocks/handlers/quickCharge'
 import { storedPhone } from '@/mocks/phone'
 import { errorResponse, simulateNetwork } from '@/mocks/utils'
@@ -170,13 +171,23 @@ export const itemizedOrderHandlers = [
       return errorResponse(400, 'Request body must be JSON.')
     }
 
+    // ── "Create order" on a sent quote: its items at the quoted prices (the lines sent are ignored) ──
+    const quote = input.quoteId === undefined ? null : allQuotes().find((q) => q.id === input.quoteId)
+    if (quote === undefined) return errorResponse(404, 'This quote no longer exists.')
+    if (quote) {
+      if (quote.status !== 'sent' || !quote.quote) return errorResponse(409, 'Only a sent quote can become an order.')
+      if (quote.order) return errorResponse(409, 'This quote has already been ordered.')
+      if (new Date(quote.quote.expiresAt) <= new Date()) return errorResponse(409, 'This quote has expired. Edit it to give it a new expiry date first.')
+    }
+
     // ── Lines (priced here; the browser's numbers are only a preview) ──
-    if (!Array.isArray(input.lines) || input.lines.length === 0) return errorResponse(400, 'Add at least one item.')
-    if (input.lines.length > MAX_ORDER_LINES) return errorResponse(400, `An order can have at most ${MAX_ORDER_LINES} items.`)
-    const items: OrderItem[] = []
-    let subtotal = 0
+    const lines = quote ? [] : input.lines
+    if (!quote && (!Array.isArray(lines) || lines.length === 0)) return errorResponse(400, 'Add at least one item.')
+    if (lines.length > MAX_ORDER_LINES) return errorResponse(400, `An order can have at most ${MAX_ORDER_LINES} items.`)
+    const items: OrderItem[] = quote ? quote.quote!.items.map((item) => ({ ...item, id: `oi_${crypto.randomUUID()}`, taxable: false })) : []
+    let subtotal = quote ? quote.quote!.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) : 0
     let taxable = 0
-    for (const [i, line] of input.lines.entries()) {
+    for (const [i, line] of lines.entries()) {
       const priced = priceLine(line, i)
       if (typeof priced === 'string') return errorResponse(400, priced)
       items.push(line.taxable === true ? { ...priced.item, taxable: true } : priced.item)
@@ -241,7 +252,7 @@ export const itemizedOrderHandlers = [
     // ── Record it ──
     const db = getDb()
     const customersBefore = db.customers.length
-    const customer = resolveCustomer(c)
+    const customer = !c && quote ? quote.customer : resolveCustomer(c)
     const number = Math.max(0, ...db.orders.map((o) => o.number)) + 1
     const at = (hour: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).toISOString()
     const payment: OrderPayment = { id: `pay_${crypto.randomUUID()}`, method: p.method, amount: total, paidAt: now.toISOString(), takenBy: getDb().user.name }
@@ -250,7 +261,7 @@ export const itemizedOrderHandlers = [
       id: `ord_${number}`,
       number,
       customer: { id: customer.id, name: customer.name, phone: customer.phone, email: customer.email },
-      type: 'standard',
+      type: quote ? 'custom' : 'standard',
       fulfillment: f.type,
       store,
       delivery:
@@ -272,14 +283,16 @@ export const itemizedOrderHandlers = [
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
       lastPrintedAt: null,
-      instructions: null,
+      instructions: quote?.productionNotes ?? null,
       canceledAt: null,
     }
     db.orders.push(order)
+    if (quote) quote.order = { id: order.id, number: order.number }
     try {
       save()
     } catch (error) {
       db.orders.pop()
+      if (quote) quote.order = null
       db.customers.length = customersBefore
       if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
       throw error
