@@ -40,6 +40,7 @@ function PickOrType({
   id,
   label,
   options,
+  prices,
   value,
   onChange,
   loading,
@@ -50,6 +51,8 @@ function PickOrType({
   id: string
   label: string
   options: string[]
+  /** Extra per item for some options, shown as "Lemon (+$0.28)". */
+  prices?: Record<string, number>
   value: string
   onChange: (value: string) => void
   loading?: boolean
@@ -95,7 +98,7 @@ function PickOrType({
             <option value="" />
             {options.map((o) => (
               <option key={o} value={o}>
-                {o}
+                {prices?.[o] ? `${o} (+${formatMoney(prices[o])})` : o}
               </option>
             ))}
           </select>
@@ -234,7 +237,11 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove }: CustomItem
       // The newest photo doubles as the line's thumbnail.
       imageUrl: photos[photos.length - 1]?.url ?? null,
       quantity: qty,
-      options: typeVariants.map((v) => ({ groupId: variantGroupId(v.name), groupName: v.name, choiceId: null, name: variants[v.name]!.trim(), price: 0 })),
+      options: typeVariants.map((v) => {
+        const value = variants[v.name]!.trim()
+        // A choice from the list may add to the price; one typed by hand adds nothing.
+        return { groupId: variantGroupId(v.name), groupName: v.name, choiceId: null, name: value, price: v.prices?.[value] ?? 0 }
+      }),
       notes: { specialRequest: note.trim(), inscription: '' },
       photos,
       taxable,
@@ -415,6 +422,7 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove }: CustomItem
                               id={`${id}-variant-${v.name}`}
                               label={v.name}
                               options={v.values}
+                              prices={v.prices}
                               value={variants[v.name] ?? ''}
                               onChange={(value) => setVariants((all) => ({ ...all, [v.name]: value }))}
                               error={touched && !variants[v.name]?.trim() ? `Choose a ${v.name.toLowerCase()}.` : null}

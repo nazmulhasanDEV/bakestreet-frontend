@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
 import { findCatalogItem } from '@/mocks/catalogStore'
 import { withPremiums } from '@/mocks/premiums'
+import { ITEM_TYPES } from '@/mocks/data/catalog'
 import { STORES } from '@/mocks/data/orders'
 import { dayKey, parseDay } from '@/mocks/handlers/orders'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
@@ -126,7 +127,10 @@ function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): 
   if (tags.length > 10 || tags.some((t) => typeof t !== 'string' || !t.trim() || t.length > 30)) return `${name}: up to 10 tags of 30 characters.`
   const note = line.notes?.specialRequest?.trim() ?? ''
   if (note.length > 500) return `${name}: notes can be at most 500 characters.`
-  const unit = line.custom!.price
+  // Choices from the item type's list may add to the typed price (a value typed by hand adds nothing).
+  const kind = ITEM_TYPES.find((t) => t.name === name)
+  const extra = variants.reduce((sum, v) => sum + (kind?.variants.find((k) => k.name === v.name)?.prices?.[v.value.trim()] ?? 0), 0)
+  const unit = line.custom!.price + extra
   return {
     unit,
     item: {

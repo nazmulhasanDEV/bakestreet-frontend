@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import * as Popover from '@radix-ui/react-popover'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { Check, ChevronDown, CircleX, Info, List, ListFilter, Search, ShoppingBag } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, CircleX, Info, List, ListFilter, Search, ShoppingBag } from 'lucide-react'
+import { DateRangePicker } from '@/components/ui/DateRangePicker'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { useOrderFilterOptions, useRangeDays, useUpcomingDays, type OrdersLayout } from '@/components/orders/useOrders'
@@ -364,56 +366,122 @@ interface DateRangeFormProps {
 }
 
 const MAX_RANGE_DAYS = 366
+const fieldDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+const formatDayShort = (key: string) => fieldDay.format(parseDay(key))
 
 export function DateRangeForm({ from, to, onSearch, noun = 'orders', centered = false, filled = false, withTime = false }: DateRangeFormProps) {
   const [values, setValues] = useState({ from: from ?? '', to: to ?? '' })
   const [fieldErrors, setErrors] = useState<Record<string, string>>({})
 
-  function submit(e: FormEvent) {
-    e.preventDefault()
+  const [open, setOpen] = useState(false)
+
+  function check(from: string, to: string) {
     const next: Record<string, string> = {}
-    if (!values.from) next.from = 'From date is required.'
-    if (!values.to) next.to = 'To date is required.'
-    if (values.from && values.to && values.from > values.to) next.to = 'To date must be on or after the from date.'
-    else if (values.from && values.to && (parseDay(values.to.slice(0, 10)).getTime() - parseDay(values.from.slice(0, 10)).getTime()) / 86_400_000 > MAX_RANGE_DAYS) {
+    if (!from) next.from = 'From date is required.'
+    if (!to) next.to = 'To date is required.'
+    if (from && to && from > to) next.to = 'To date must be on or after the from date.'
+    else if (from && to && (parseDay(to.slice(0, 10)).getTime() - parseDay(from.slice(0, 10)).getTime()) / 86_400_000 > MAX_RANGE_DAYS) {
       next.to = 'Choose a range of one year or less.'
     }
     setErrors(next)
-    if (Object.keys(next).length === 0) onSearch(values.from, values.to)
+    return Object.keys(next).length === 0
   }
 
-  const field = (name: 'from' | 'to', label: string) => (
-    <div className={cn('flex-1', withTime ? 'sm:max-w-64' : 'sm:max-w-56')}>
-      <label className="relative block">
-        <span className="pointer-events-none absolute top-1.5 left-3.5 text-[11px] text-text-muted">
-          {label} <span aria-hidden>*</span>
-        </span>
-        <input
-          type={withTime ? 'datetime-local' : 'date'}
-          required
-          value={values[name]}
-          onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (check(values.from, values.to)) onSearch(values.from, values.to)
+  }
+
+  /** A range from the calendar searches straight away: no extra tap on Search. */
+  function pick(from: string, to: string) {
+    setValues({ from, to })
+    setOpen(false)
+    if (check(from, to)) onSearch(from, to)
+  }
+
+  const fieldBox = (name: 'from' | 'to') =>
+    cn(
+      'h-14 w-full px-3.5 pt-4 text-base text-text outline-none transition-colors duration-150 focus:border-accent',
+      filled ? 'rounded-t border-b bg-black/5 lg:hover:bg-black/10' : 'rounded border bg-surface lg:hover:border-text-faint',
+      fieldErrors[name] ? 'border-danger' : filled ? 'border-text-muted' : 'border-border',
+    )
+
+  const error = (name: 'from' | 'to') =>
+    fieldErrors[name] ? (
+      <p id={`range-${name}-error`} className="mt-1 text-xs text-danger">
+        {fieldErrors[name]}
+      </p>
+    ) : null
+
+  const field = (name: 'from' | 'to', label: string) =>
+    withTime ? (
+      <div className="flex-1 sm:max-w-64">
+        <label className="relative block">
+          <span className="pointer-events-none absolute top-1.5 left-3.5 text-[11px] text-text-muted">
+            {label} <span aria-hidden>*</span>
+          </span>
+          <input
+            type="datetime-local"
+            required
+            value={values[name]}
+            onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+            aria-invalid={Boolean(fieldErrors[name])}
+            aria-describedby={fieldErrors[name] ? `range-${name}-error` : undefined}
+            className={fieldBox(name)}
+          />
+        </label>
+        {error(name)}
+      </div>
+    ) : (
+      <div className="flex-1 sm:max-w-56">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
           aria-invalid={Boolean(fieldErrors[name])}
           aria-describedby={fieldErrors[name] ? `range-${name}-error` : undefined}
-          className={cn(
-            'h-14 w-full px-3.5 pt-4 text-base text-text outline-none transition-colors duration-150 focus:border-accent',
-            filled ? 'rounded-t border-b bg-black/5 lg:hover:bg-black/10' : 'rounded border bg-surface lg:hover:border-text-faint',
-            fieldErrors[name] ? 'border-danger' : filled ? 'border-text-muted' : 'border-border',
-          )}
-        />
-      </label>
-      {fieldErrors[name] ? (
-        <p id={`range-${name}-error`} className="mt-1 text-xs text-danger">
-          {fieldErrors[name]}
-        </p>
-      ) : null}
-    </div>
+          onClick={() => setOpen(true)}
+          className={cn(fieldBox(name), 'relative flex cursor-pointer items-center justify-between gap-2 text-left focus-visible:border-accent')}
+        >
+          <span className="pointer-events-none absolute top-1.5 left-3.5 text-[11px] text-text-muted">
+            {label} <span aria-hidden>*</span>
+          </span>
+          <span className={cn('truncate', !values[name] && 'text-text-faint')}>{values[name] ? formatDayShort(values[name]) : 'Choose a day'}</span>
+          <CalendarDays size={20} className="shrink-0 text-text-muted" aria-hidden />
+        </button>
+        {error(name)}
+      </div>
+    )
+
+  const fields = (
+    <>
+      {field('from', 'From Date')}
+      {field('to', 'To Date')}
+    </>
   )
 
   return (
     <form onSubmit={submit} noValidate className={cn('flex flex-col gap-3 sm:flex-row sm:items-start', !filled && 'rounded bg-surface p-4 sm:gap-0', centered && 'sm:justify-center')}>
-      {field('from', 'From Date')}
-      {field('to', 'To Date')}
+      {withTime ? (
+        fields
+      ) : (
+        <Popover.Root open={open} onOpenChange={setOpen}>
+          <Popover.Anchor asChild>
+            <div className={cn('flex flex-col gap-3 sm:flex-1 sm:flex-row sm:items-start', filled ? 'sm:max-w-[28.75rem]' : 'sm:max-w-[28rem] sm:gap-0')}>{fields}</div>
+          </Popover.Anchor>
+          <Popover.Portal>
+            <Popover.Content
+              align="start"
+              sideOffset={6}
+              collisionPadding={8}
+              aria-label="Choose dates"
+              className="z-[60] w-[calc(100vw-16px)] max-w-[400px] rounded bg-surface p-3 shadow-[0_5px_5px_-3px_rgb(0_0_0/0.2),0_8px_10px_1px_rgb(0_0_0/0.14),0_3px_14px_2px_rgb(0_0_0/0.12)] outline-none lg:w-auto lg:max-w-none lg:p-4"
+            >
+              <DateRangePicker from={values.from} to={values.to} onPick={pick} />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
       <button
         type="submit"
         aria-label={`Search ${noun} in this date range`}

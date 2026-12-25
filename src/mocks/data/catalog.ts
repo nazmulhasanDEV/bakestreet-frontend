@@ -440,6 +440,22 @@ const ab = (values: string[]) => [...values].sort((x, y) => x.localeCompare(y))
 const SIZE = (values: string[]) => ({ name: 'Size', values: ab(values) })
 const FLAVOR = { name: 'Flavor', values: ab(['Chocolate', 'Vanilla', 'Red Velvet', 'Lemon', 'Carrot', 'Marble', 'Funfetti', 'Strawberry']) }
 const ROUND_SIZES = SIZE(['6"', '8"', '9"', '10"', '12"', '14"'])
+/** A variant whose choices may cost extra per item: [value, cents]. */
+const PRICED = (name: string, choices: [string, number][]) => ({
+  name,
+  values: choices.map(([v]) => v),
+  prices: Object.fromEntries(choices.filter(([, c]) => c).map(([v, c]) => [v, c])),
+})
+// Cupcakes, as the bakery's app shows them.
+const CUPCAKE_FLAVOR = PRICED('Flavor', [
+  ['Carrot', 28], ['Chocolate', 0], ['Coconut', 28], ['Funfetti', 28], ['GF Chocolate', 165], ['GF Chocolate Chips', 165], ['GF Vanilla', 165],
+  ['Lemon', 28], ['Red Velvet', 28], ['Strawberry', 28], ['Vanilla', 0], ['Vanilla w/ Chocolate Chips', 28], ['Vanilla/Blueberry', 28],
+  ['Vegan Chocolate', 165], ['Vegan Vanilla', 165],
+])
+const CUPCAKE_ICING = PRICED('Icing', [
+  ['Chocolate Buttercream (Naturally GF)', 0], ['Coconut w/ Coconut Shavings', 28], ['Cream Cheese', 28], ['Lemon Buttercream', 28], ['Mocha', 28],
+  ['Oreo', 28], ['Peanut Butter', 28], ['Raspberry', 28], ['Strawberry', 28], ['Vanilla Buttercream (Naturally GF)', 0], ['Vegan Vanilla', 55],
+])
 
 /** Item types for Add Custom Item, as the bakery sells them, with the variants each one asks for. */
 export const ITEM_TYPES: CatalogItemType[] = (
@@ -451,7 +467,7 @@ export const ITEM_TYPES: CatalogItemType[] = (
     // As in the bakery's app: Cheesecake asks for the size only.
     ['Cheesecake', [SIZE(['Jumbo', 'Large', 'Mini', 'Small', 'Standard'])]],
     ['Cookies', [SIZE(['Single', 'Half Dozen', 'Dozen'])]],
-    ['Cupcakes', [SIZE(['Mini', 'Standard', 'Jumbo']), FLAVOR]],
+    ['Cupcakes', [SIZE(['Jumbo', 'Large', 'Mini', 'Small', 'Standard']), CUPCAKE_FLAVOR, CUPCAKE_ICING]],
     ['Custom Cake', [ROUND_SIZES, FLAVOR]],
     ['Dessert Table', [SIZE(['Small (20 guests)', 'Medium (50 guests)', 'Large (100 guests)'])]],
     ['Macarons', [SIZE(['Half Dozen', 'Dozen', 'Box of 24'])]],
@@ -463,7 +479,11 @@ export const ITEM_TYPES: CatalogItemType[] = (
     ['Tiered Cake', [SIZE(['2 Tier', '3 Tier', '4 Tier']), FLAVOR]],
     ['Wedding Cake', [SIZE(['2 Tier', '3 Tier', '4 Tier', '5 Tier']), FLAVOR]],
   ] as const
-).map(([name, variants]) => ({ id: `typ_${slug(name)}`, name, variants: variants.map((v) => ({ name: v.name, values: [...v.values] })) }))
+).map(([name, variants]) => ({
+  id: `typ_${slug(name)}`,
+  name,
+  variants: variants.map((v) => ({ name: v.name, values: [...v.values], ...('prices' in v ? { prices: { ...v.prices } } : {}) })),
+}))
 
 /** Tags for custom items (mostly what goes on the cake), in the bakery's order. */
 export const CUSTOM_ITEM_TAGS: string[] = [
