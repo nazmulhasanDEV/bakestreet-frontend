@@ -3,14 +3,14 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useQuery } from '@tanstack/react-query'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { ArrowLeft, Pencil, Plus, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, ShoppingBag, TriangleAlert } from 'lucide-react'
 import { ItemOptions } from '@/components/invoice/ItemOptions'
 import { ItemPicker } from '@/components/invoice/ItemPicker'
 import { CustomerSection, PaymentSummary, PaymentTabs, ShippingSection } from '@/components/invoice/InvoiceForm'
-import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LineOption, type LastPick } from '@/components/invoice/draft'
+import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LastPick } from '@/components/invoice/draft'
 import { CustomItemScreen } from '@/components/invoice/CustomItemScreen'
 import { useCreateOrder } from '@/components/invoice/useCreateOrder'
-import { useCatalogCategories } from '@/components/invoice/useCatalog'
+import { useCatalogCategories, useItemTypes } from '@/components/invoice/useCatalog'
 import { QuickChargeDone } from '@/components/quick-charge/QuickChargeDone'
 import { EMPTY_CUSTOMER, parseFee, phoneE164, type CustomerChoice } from '@/components/quick-charge/types'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -21,10 +21,10 @@ import type { QuoteRequest } from '@/types/quotes'
 import type { CreateOrderRequest } from '@/types/itemizedOrders'
 import type { QuickChargeResponse } from '@/types/quickCharge'
 import { OrderItemLine } from '@/components/orders/OrderItemLine'
+import { asOrderItem, lineOf } from '@/components/invoice/lineItem'
 import { iconButton } from '@/components/ui/DetailSection'
 import { cn } from '@/lib/cn'
-import { needsOptions, type CatalogItem } from '@/types/catalog'
-import type { OrderItem } from '@/types/orders'
+import { needsOptions, type CatalogItem, type CatalogItemType } from '@/types/catalog'
 
 const addButton =
   'flex h-11 items-center justify-center gap-2 rounded text-xs font-medium tracking-wide uppercase transition-colors duration-150 aria-disabled:cursor-default lg:h-9'
@@ -42,39 +42,6 @@ const MODES = {
 } as const
 
 export type CreateMode = keyof typeof MODES
-
-/** One row per option group, as the saved order has them: a double cake's flavors read "Layer-1: Carrot, Layer-2: Lemon". */
-function choiceRows(options: LineOption[]): { label: string; value: string; priceDelta: number }[] {
-  const rows = new Map<string, { label: string; value: string; priceDelta: number }>()
-  for (const o of options) {
-    const value = o.part ? `${o.part}: ${o.name}` : o.name
-    const row = rows.get(o.groupId)
-    if (row) rows.set(o.groupId, { ...row, value: `${row.value}, ${value}`, priceDelta: row.priceDelta + o.price })
-    else rows.set(o.groupId, { label: o.groupName, value, priceDelta: o.price })
-  }
-  return [...rows.values()]
-}
-
-/** A cart line in the shape the order item row already renders. */
-function asOrderItem(line: InvoiceLine): OrderItem {
-  return {
-    id: line.id,
-    name: line.name,
-    quantity: line.quantity,
-    unitPrice: unitPrice(line),
-    imageUrl: line.imageUrl,
-    options: [
-      ...choiceRows(line.options),
-      // Custom items call it "Notes" (shown to the customer) and carry tags.
-      ...(line.notes.specialRequest ? [{ label: line.custom ? 'Notes' : 'Special Request', value: line.notes.specialRequest }] : []),
-      ...(line.custom?.tags.length ? [{ label: 'Tags', value: line.custom.tags.join(', ') }] : []),
-      ...(line.notes.inscription ? [{ label: 'Inscription', value: line.notes.inscription }] : []),
-      ...(line.photos.length
-        ? [{ label: line.photos[0]!.label, value: line.photos.map((ph) => ph.name).join(', '), ...(line.photoSurcharge ? { priceDelta: line.photoSurcharge } : {}) }]
-        : []),
-    ],
-  }
-}
 
 /** The draft as the API takes it. Call after validateInvoice() passes. */
 function orderRequest(source: CreateOrderRequest['source'], d: InvoiceDraft, payment: CreateOrderRequest['payment']): CreateOrderRequest {
@@ -130,24 +97,18 @@ function customerOf(quote: QuoteRequest): CustomerChoice {
   }
 }
 
-/** "Create order" on a sent quote: its items (at the quoted prices), its customer and its day. */
-function draftFromQuote(d: InvoiceDraft, quote: QuoteRequest): InvoiceDraft {
+/** "Create order" on a sent quote: its items as editable lines (as on the bakery's app), its customer and its day. */
+function draftFromQuote(d: InvoiceDraft, quote: QuoteRequest, types: CatalogItemType[]): InvoiceDraft {
   const sent = quote.quote!
   const day = bakeryDay(quote.eventDate)
   return {
     ...d,
-    lines: sent.items.map((item) => ({
-      id: newLineId(),
-      itemId: CUSTOM_ITEM_ID,
-      name: item.name,
-      imageUrl: item.imageUrl,
-      quantity: item.quantity,
-      options: [],
-      notes: EMPTY_NOTES,
-      photos: [],
-      custom: { price: item.unitPrice, tags: [] },
-      taxable: false,
-    })),
+    fromQuote: quote.id,
+    lines: sent.items.map((item) => {
+      const line = lineOf(item, types)
+      // The quote decided the tax: taxable items only count when it collects sales tax.
+      return { ...line, taxable: Boolean(sent.collectTax && line.taxable) }
+    }),
     customer: customerOf(quote),
     shipping: { ...d.shipping, type: sent.pickup || !sent.delivery ? 'pickup' : 'delivery', date: day >= bakeryDay() ? day : '' },
   }
@@ -195,9 +156,10 @@ export function CreatePage() {
   const quote = quoteId ? quoteQuery.data?.quote : undefined
   const blocked = quote ? notOrderable(quote) : null
   // Fill the draft from the quote the first time (a refresh keeps what was typed since).
-  const fillFromQuote = Boolean(quote && !blocked && !done && draft.lines.length === 0)
+  const types = useItemTypes()
+  const fillFromQuote = Boolean(quote && !blocked && !done && draft.fromQuote !== quote.id && !types.isPending)
   useEffect(() => {
-    if (fillFromQuote && quote) update((d) => draftFromQuote(d, quote))
+    if (fillFromQuote && quote) update((d) => draftFromQuote(d, quote, types.data?.types ?? []))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fillFromQuote])
 
@@ -319,20 +281,15 @@ export function CreatePage() {
       <div className="w-full space-y-4">
         <header>
           <h1 className="text-[clamp(1.5rem,1.3rem+0.8vw,2rem)] font-bold text-text">{title}</h1>
-          <p className="mt-2 text-[15px] leading-6 text-text-muted">
-            {quoteId ? (
-              <>
-                From{' '}
-                <Link to={`/quotes/${encodeURIComponent(quoteId)}`} className="font-medium text-accent underline-offset-2 lg:hover:underline">
-                  {quote ? `quote #${quote.number} for ${quote.customer.name}` : 'a quote'}
-                </Link>
-                . Take a payment to confirm it.
-              </>
-            ) : (
-              subtitle
-            )}
-          </p>
+          <p className="mt-2 text-[15px] leading-6 text-text-muted">{subtitle}</p>
         </header>
+
+        {quoteId && quote && !blocked && !done ? (
+          <p role="note" className="flex items-start gap-3 rounded bg-warning-tint px-4 py-3 text-sm leading-6 text-text">
+            <TriangleAlert size={20} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+            The items below have been transferred over from another screen. Be sure to edit items below to ensure all required options have been specified.
+          </p>
+        ) : null}
 
         {quoteId && !done && (quoteQuery.isPending || quoteQuery.error || blocked) ? (
           quoteQuery.isPending ? (
@@ -371,27 +328,24 @@ export function CreatePage() {
             <div className="space-y-6">
               <div className="space-y-4">
                 <ul aria-label={`${mode === 'order' ? 'Order' : 'Invoice'} items`} className="rounded bg-surface py-1">
-                  {/* From a quote: the quoted items as they are (change them with Edit quote). */}
-                  {quote?.quote
-                    ? quote.quote.items.map((item) => <OrderItemLine key={item.id} item={item} />)
-                    : draft.lines.map((line) => (
-                        <OrderItemLine
-                          key={line.id}
-                          item={asOrderItem(line)}
-                          action={
-                            <button
-                              type="button"
-                              onClick={() => push((n) => n.set('line', line.id))}
-                              aria-label={`Edit ${line.name}`}
-                              className={cn(iconButton, '-my-2 text-accent lg:-my-1 lg:text-accent')}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                          }
-                        />
-                      ))}
+                  {draft.lines.map((line) => (
+                    <OrderItemLine
+                      key={line.id}
+                      item={asOrderItem(line)}
+                      action={
+                        <button
+                          type="button"
+                          onClick={() => push((n) => n.set('line', line.id))}
+                          aria-label={`Edit ${line.name}`}
+                          className={cn(iconButton, '-my-2 text-accent lg:-my-1 lg:text-accent')}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                      }
+                    />
+                  ))}
                 </ul>
-                {quoteId ? null : addButtons}
+                {addButtons}
               </div>
               <CustomerSection {...formProps} />
             </div>

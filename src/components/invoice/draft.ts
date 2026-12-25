@@ -101,6 +101,8 @@ export interface InvoiceDraft {
   tab: InvoiceTab
   /** Where the last Standard item was picked from, for "← Back to {category}". Optional for older drafts. */
   lastPick?: LastPick
+  /** "Create order" on a quote: which quote's items were copied in (only once, so removing them sticks). */
+  fromQuote?: string
 }
 
 /** A category, or search results (categoryId null + the search text). */

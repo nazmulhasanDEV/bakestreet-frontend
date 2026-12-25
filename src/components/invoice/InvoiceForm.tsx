@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from 'react'
-import { CalendarDays, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { Tip } from '@/components/ui/DetailSection'
+import { DateField } from '@/components/ui/DateField'
+import { SelectField } from '@/components/ui/SelectField'
 import { UnderlineTabs } from '@/components/ui/UnderlineTabs'
 import { useStores } from '@/components/orders/useOrders'
 import { CustomerForm } from '@/components/quick-charge/CustomerForm'
@@ -183,78 +185,48 @@ export function ShippingSection({ draft, update, errors, clearError }: InvoiceFo
 
         <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-[2fr_1fr_1fr]">
           <div className="col-span-2 sm:col-span-1">
-            <FloatField id="inv-date" label="Date" required filled={Boolean(s.date)} error={errors.date}>
-              <input
-                id="inv-date"
-                type="date"
-                min={today}
-                value={s.date}
-                onChange={(e) => set('date', e.target.value)}
-                {...describe('inv-date', errors.date)}
-                className={cn(
-                  control(errors.date),
-                  'pr-11 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-11 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0',
-                  !s.date && 'text-transparent focus:text-text',
-                )}
-              />
-              <CalendarDays size={20} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted" aria-hidden />
-            </FloatField>
+            <DateField id="inv-date" label="Date" required value={s.date} onChange={(day) => set('date', day)} min={today} error={errors.date} clearable={false} />
           </div>
-          <FloatField id="inv-from" label="From" required filled={s.startHour !== null} error={errors.startHour}>
-            <select
-              id="inv-from"
-              value={s.startHour ?? ''}
-              onChange={(e) => set('startHour', e.target.value === '' ? null : Number(e.target.value))}
-              {...describe('inv-from', errors.startHour)}
-              className={control(errors.startHour)}
-            >
-              <option value="" disabled hidden />
-              {startHours.map((h) => (
-                <option key={h} value={h}>
-                  {hourLabel(h)}
-                </option>
-              ))}
-            </select>
-          </FloatField>
-          <FloatField id="inv-to" label="To" required filled={s.endHour !== null} error={errors.endHour}>
-            <select
-              id="inv-to"
-              value={s.endHour ?? ''}
-              onChange={(e) => set('endHour', e.target.value === '' ? null : Number(e.target.value))}
-              {...describe('inv-to', errors.endHour)}
-              className={control(errors.endHour)}
-            >
-              <option value="" disabled hidden />
-              {startHours
-                .map((h) => h + 1)
-                .filter((h) => s.startHour === null || h > s.startHour)
-                .map((h) => (
-                  <option key={h} value={h}>
-                    {hourLabel(h)}
-                  </option>
-                ))}
-            </select>
-          </FloatField>
+          <SelectField
+            id="inv-from"
+            label="From"
+            required
+            value={s.startHour === null ? '' : String(s.startHour)}
+            onChange={(v) => set('startHour', Number(v))}
+            options={startHours.map((h) => ({ value: String(h), label: hourLabel(h) }))}
+            error={errors.startHour}
+          />
+          <SelectField
+            id="inv-to"
+            label="To"
+            required
+            value={s.endHour === null ? '' : String(s.endHour)}
+            onChange={(v) => set('endHour', Number(v))}
+            options={startHours
+              .map((h) => h + 1)
+              .filter((h) => s.startHour === null || h > s.startHour)
+              .map((h) => ({ value: String(h), label: hourLabel(h) }))}
+            error={errors.endHour}
+          />
         </div>
 
         {s.type === 'pickup' ? (
-          <FloatField id="inv-location" label="Pickup Location" required filled={Boolean(s.storeId)} error={errors.storeId}>
-            <select
-              id="inv-location"
-              value={s.storeId}
-              onChange={(e) => set('storeId', e.target.value)}
-              disabled={storesPending && !storesData}
-              {...describe('inv-location', errors.storeId)}
-              className={cn(control(errors.storeId), 'disabled:opacity-60')}
-            >
-              <option value="" disabled hidden />
-              {(storesData?.stores ?? []).map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.name}, {st.city} {st.zip}
-                </option>
-              ))}
-            </select>
-          </FloatField>
+          <SelectField
+            id="inv-location"
+            label="Pickup Location"
+            required
+            value={s.storeId}
+            onChange={(v) => set('storeId', v)}
+            loading={storesPending && !storesData}
+            options={(storesData?.stores ?? []).map((st) => ({
+              value: st.id,
+              label: st.name,
+              detail: `${st.city} ${st.zip}`,
+              selected: `${st.name}, ${st.city} ${st.zip}`,
+            }))}
+            emptyText="No stores yet. Add one in Settings."
+            error={errors.storeId}
+          />
         ) : (
           <>
             <FloatField id="inv-address" label="Address" required filled={Boolean(s.address)} error={errors.address}>
@@ -280,15 +252,14 @@ export function ShippingSection({ draft, update, errors, clearError }: InvoiceFo
               <input id="inv-instructions" value={s.instructions} onChange={(e) => set('instructions', e.target.value)} maxLength={300} className={control()} />
             </FloatField>
             <div className="grid grid-cols-2 gap-3">
-              <FloatField id="inv-provider" label="Delivery Provider" required filled>
-                <select id="inv-provider" value={s.provider} onChange={(e) => set('provider', e.target.value as DeliveryProvider)} className={control()}>
-                  {DELIVERY_PROVIDERS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </FloatField>
+              <SelectField
+                id="inv-provider"
+                label="Delivery Provider"
+                required
+                value={s.provider}
+                onChange={(v) => set('provider', v as DeliveryProvider)}
+                options={DELIVERY_PROVIDERS.map((p) => ({ value: p.value, label: p.label }))}
+              />
               <FloatField id="inv-fee" label="Amount" required filled error={errors.fee}>
                 <input
                   id="inv-fee"

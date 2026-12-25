@@ -1,3 +1,4 @@
+import type { CreateOrderLine } from '@/types/itemizedOrders'
 import type { Cents } from '@/types/domain'
 import type { OrderItem, OrderMessage } from '@/types/orders'
 
@@ -18,10 +19,27 @@ export interface SentQuote {
   /** After this the customer can no longer accept it. */
   expiresAt: string
   /** What's quoted (same shape as order items, so it carries straight into an order). */
-  items: OrderItem[]
+  items: QuotedItem[]
+  /** "Collect Sales Tax": tax on the taxable items, included in `total`. */
+  collectTax?: boolean
+  tax?: Cents
   /** How the customer may receive it. */
   pickup: boolean
   delivery: boolean
+}
+
+/** An item as Create Order takes it, kept on the quote so Edit Quote can open it again. */
+export type QuoteLine = Omit<CreateOrderLine, 'options' | 'photoIds'> & {
+  options?: (CreateOrderLine['options'][number] & { groupName?: string; part?: string })[]
+  photoIds?: string[]
+  /** For show when it's opened again (the server prices from photoIds). */
+  photos?: { id: string; name: string; url: string; label: string }[]
+  photoSurcharge?: Cents
+}
+
+export interface QuotedItem extends OrderItem {
+  /** Missing on quotes sent before Edit Quote kept it. */
+  line?: QuoteLine
 }
 
 export interface QuoteRequest {
@@ -92,6 +110,11 @@ export interface SendQuoteMessageResponse {
 export interface UpdateQuoteRequest {
   productionNotes?: string | null
   items?: { id?: string; name: string; quantity: number; unitPrice: Cents }[]
+  /** "Edit Quote": every item, new or changed ones priced like Create Order; untouched ones kept as quoted. */
+  lines?: ((QuoteLine & { quoteItemId?: string }) | { quoteItemId: string; keep: true; quantity: number })[]
+  collectTax?: boolean
+  /** ISO date and time. */
+  expiresAt?: string
   /** YYYY-MM-DD */
   eventDate?: string
   pickup?: boolean

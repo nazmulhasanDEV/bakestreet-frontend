@@ -22,7 +22,7 @@ const money = (c: number) => `$${(c / 100).toFixed(2)}`
 const isInt = (n: unknown, min: number, max: number): n is number => Number.isInteger(n) && (n as number) >= min && (n as number) <= max
 
 /** Checks one cart line against the catalog and prices it there. Returns the order item or an error message. */
-function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
+export function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
   const n = `Item ${index + 1}`
   if (line?.itemId === 'custom') return priceCustomLine(line, n)
   const found = findCatalogItem(line?.itemId)
@@ -180,12 +180,12 @@ export const itemizedOrderHandlers = [
       if (new Date(quote.quote.expiresAt) <= new Date()) return errorResponse(409, 'This quote has expired. Edit it to give it a new expiry date first.')
     }
 
-    // ── Lines (priced here; the browser's numbers are only a preview) ──
-    const lines = quote ? [] : input.lines
-    if (!quote && (!Array.isArray(lines) || lines.length === 0)) return errorResponse(400, 'Add at least one item.')
+    // ── Lines (priced here; the browser's numbers are only a preview). From a quote they're its items, as staff left them. ──
+    const lines = input.lines
+    if (!Array.isArray(lines) || lines.length === 0) return errorResponse(400, 'Add at least one item.')
     if (lines.length > MAX_ORDER_LINES) return errorResponse(400, `An order can have at most ${MAX_ORDER_LINES} items.`)
-    const items: OrderItem[] = quote ? quote.quote!.items.map((item) => ({ ...item, id: `oi_${crypto.randomUUID()}`, taxable: false })) : []
-    let subtotal = quote ? quote.quote!.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) : 0
+    const items: OrderItem[] = []
+    let subtotal = 0
     let taxable = 0
     for (const [i, line] of lines.entries()) {
       const priced = priceLine(line, i)

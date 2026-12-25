@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Loader2, MessageSquareMore, Pencil, Plus, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { DateField } from '@/components/ui/DateField'
 import { ActionButton, ComingSoonButton, Tip } from '@/components/ui/DetailSection'
 import { ResponsiveDialog } from '@/components/ui/ResponsiveDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -252,18 +253,9 @@ function EditForm({ order }: { order: Order }) {
             </fieldset>
 
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-[2fr_1fr_1fr]">
-              <Outlined id="edit-date" label="Date" error={errors.date} className="col-span-2 sm:col-span-1">
-                <input
-                  id="edit-date"
-                  type="date"
-                  min={today}
-                  value={form.date}
-                  onChange={(e) => set('date', e.target.value)}
-                  aria-invalid={Boolean(errors.date)}
-                  aria-describedby={errors.date ? 'edit-date-error' : undefined}
-                  className={control(errors.date)}
-                />
-              </Outlined>
+              <div className="col-span-2 sm:col-span-1">
+                <DateField id="edit-date" label="Date" required value={form.date} onChange={(day) => set('date', day)} min={today} error={errors.date} clearable={false} />
+              </div>
               <Outlined id="edit-from" label="From" error={errors.startHour}>
                 <select id="edit-from" value={form.startHour} onChange={(e) => set('startHour', Number(e.target.value))} className={control(errors.startHour)}>
                   {startHours.map((h) => (

@@ -6,7 +6,7 @@ import { Ban, ChevronLeft, MessageSquareMore, Pencil, Plus, Share2, UserRound } 
 import { CustomerDialog } from '@/components/customers/CustomerDialog'
 import { CustomerChatDialog } from '@/components/orders/CustomerChatDialog'
 import { formatAgo, formatIn } from '@/components/orders/format'
-import { EditQuoteDialog, ShareLinkDialog } from '@/components/quotes/QuoteDialogs'
+import { ShareLinkDialog } from '@/components/quotes/QuoteDialogs'
 import { AddQuoteScreen } from '@/components/quotes/AddQuoteScreen'
 import { Accordion, CancelQuote, CancelQuoteDialog, ProductionNotes, QuotedItems, QuoteHistory, RequestCard } from '@/components/quotes/QuoteSections'
 import { Button } from '@/components/ui/Button'
@@ -24,7 +24,6 @@ export function QuoteDetails() {
   const [customerOpen, setCustomerOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const { data, isPending, error, refetch, isRefetching } = useQuery({ queryKey: ['quotes', 'detail', id], queryFn: () => quoteService.get(id) })
@@ -106,15 +105,15 @@ export function QuoteDetails() {
                 <MessageSquareMore size={22} />
               </button>
             </Tip>
-            {sent && quote.status === 'sent' && !expired && !quote.order ? (
+            {/* Also on an expired quote: Edit Quote can give it a new expiry. */}
+            {sent && quote.status === 'sent' && !quote.order ? (
               <Tip label="Edit quote">
-                <button type="button" onClick={() => setEditOpen(true)} aria-label="Edit quote" className={iconButton}>
+                <Link to={`/quotes/${encodeURIComponent(quote.id)}/edit`} aria-label="Edit quote" className={iconButton}>
                   <Pencil size={20} />
-                </button>
+                </Link>
               </Tip>
             ) : null}
             <ShareLinkDialog url={new URL(data.shareUrl, window.location.origin).href} open={shareOpen} onOpenChange={setShareOpen} />
-            {sent ? <EditQuoteDialog quote={quote} sent={sent} open={editOpen} onOpenChange={setEditOpen} /> : null}
             <CustomerChatDialog customer={quote.customer} thread={{ kind: 'quote', id: quote.id }} open={chatOpen} onOpenChange={setChatOpen} />
           </div>
           {pending || !sent ? <RequestCard quote={quote} /> : <QuotedItems sent={sent} eventDate={quote.eventDate} />}

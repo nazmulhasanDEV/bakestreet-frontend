@@ -27,6 +27,8 @@ const PHOTO_LABEL = 'Photo'
 const DEFAULT_NAME = 'Custom Item'
 /** Variant options on a custom line are keyed by the variant's name. */
 const variantGroupId = (name: string) => `variant:${name}`
+/** "Choose a size.", "Choose an icing." */
+const chooseA = (name: string) => `Choose ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}.`
 
 type Tab = 'options' | 'notes'
 
@@ -484,7 +486,7 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove, quote }: Cus
             : typeName.trim().length > 80
               ? 'Keep the item type under 80 characters.'
               : missingVariant
-                ? `Choose a ${missingVariant.name.toLowerCase()}.`
+                ? chooseA(missingVariant.name)
                 : null
   const shown = touched ? problem : null
   const priceInvalid = Boolean(shown) && (!priceText.trim() || price === null || price === 0 || (price ?? 0) > MAX_PRICE)
@@ -738,7 +740,7 @@ export function CustomItemScreen({ line, onClose, onSave, onRemove, quote }: Cus
                                 customAmount={customAmounts[v.name]}
                                 value={variants[v.name] ?? ''}
                                 onChange={(value) => setVariants((all) => ({ ...all, [v.name]: value }))}
-                                error={touched && !variants[v.name]?.trim() ? `Choose a ${v.name.toLowerCase()}.` : null}
+                                error={touched && !variants[v.name]?.trim() ? chooseA(v.name) : null}
                               />
                             ),
                           )}
