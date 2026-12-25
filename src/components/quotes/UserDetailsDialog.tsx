@@ -31,7 +31,7 @@ export function UserDetailsDialog({ name, owner, open, onOpenChange }: { name: s
         </div>
         <div className="pt-1">
           <p className="text-xl font-semibold text-text">{name}</p>
-          <span className="mt-2 inline-flex h-8 items-center rounded-full bg-border-subtle px-3 text-sm text-text">{owner ? 'owner' : 'staff'}</span>
+          <span className="mt-2 inline-flex h-8 items-center rounded-full bg-border-subtle px-3 text-sm text-text">{owner ? 'Owner' : 'Staff'}</span>
         </div>
       </div>
     </ResponsiveDialog>
