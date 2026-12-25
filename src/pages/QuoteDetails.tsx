@@ -61,12 +61,12 @@ export function QuoteDetails() {
     const sent = quote.quote
     const expired = quote.status === 'sent' && sent !== undefined && sent.expiresAt <= new Date(now).toISOString()
     const badge = pending
-      ? { label: 'pending', className: 'bg-warning' }
+      ? { label: 'Pending', className: 'bg-warning' }
       : quote.status === 'canceled'
-        ? { label: 'canceled', className: 'bg-danger' }
+        ? { label: 'Canceled', className: 'bg-danger' }
         : expired
-          ? { label: 'expired', className: 'bg-text-muted' }
-          : { label: 'active', className: 'bg-info' }
+          ? { label: 'Expired', className: 'bg-text-muted' }
+          : { label: 'Active', className: 'bg-info' }
     const subtitle = pending
       ? `This quote is pending since ${formatAgo(quote.requestedAt, now)}`
       : quote.status === 'canceled'

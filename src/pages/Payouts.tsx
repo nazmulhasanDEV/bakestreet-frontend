@@ -16,8 +16,8 @@ import { reportsService } from '@/services/reportsService'
 import type { Payout, PayoutColumn, PayoutStatus, PayoutTransaction, PayoutTransactionColumn } from '@/types/reports'
 
 const STATUS: Record<PayoutStatus, { label: string; className: string }> = {
-  paid: { label: 'paid', className: 'bg-success text-white' },
-  in_transit: { label: 'in transit', className: 'bg-info-tint text-info' },
+  paid: { label: 'Paid', className: 'bg-success text-white' },
+  in_transit: { label: 'In transit', className: 'bg-info-tint text-info' },
 }
 
 const StatusPill = ({ status }: { status: PayoutStatus }) => (
