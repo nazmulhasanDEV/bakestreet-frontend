@@ -185,7 +185,8 @@ export interface Cart {
   /** Number of pieces (the badge on the cart icon). */
   count: number
   /** Set when a quote is being paid for: its day, and who asked for it. */
-  quote?: { id: string; eventDate: string; contact: { firstName: string; lastName: string; email: string; phone: string } }
+  /** `tax`: sales tax the bakery added to the quote ("Collect Sales Tax"), paid at checkout. */
+  quote?: { id: string; eventDate: string; contact: { firstName: string; lastName: string; email: string; phone: string }; tax?: number }
   /** Set for a booking (a class or an event): its place and time are fixed. `time` is "HH:MM-HH:MM". */
   booking?: { storeId: string; date: string; time: string }
 }
@@ -251,6 +252,8 @@ export interface CustomerQuote {
   location: string
   budget: number
   expiresAt: string | null
+  /** unavailable: why, in the bakery's words (null when they didn't write one). */
+  reason?: string | null
   /** What's quoted (empty while pending). */
   items: OrderedItem[]
   pickup: boolean

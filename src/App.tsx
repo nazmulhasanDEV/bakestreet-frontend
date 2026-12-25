@@ -14,6 +14,7 @@ import { Login } from '@/pages/Login'
 import { OrderDetails } from '@/pages/OrderDetails'
 import { OrderTransactions } from '@/pages/OrderTransactions'
 import { QuoteDetails } from '@/pages/QuoteDetails'
+import { EditQuote } from '@/pages/EditQuote'
 import { Quotes } from '@/pages/Quotes'
 import { QuickCharge } from '@/pages/QuickCharge'
 import { Catalog } from '@/pages/Catalog'
@@ -68,6 +69,7 @@ export default function App() {
           <Route path="catalog" element={<Catalog />} />
           <Route path="quotes" element={<Quotes />} />
           <Route path="quotes/:id" element={<QuoteDetails />} />
+          <Route path="quotes/:id/edit" element={<EditQuote />} />
         </Route>
       </Routes>
       {DevPanel ? (

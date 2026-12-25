@@ -2,9 +2,11 @@ import { http, HttpResponse } from 'msw'
 import { getDb, save, StorageFullError } from '@/mocks/db'
 import { findCatalogItem } from '@/mocks/catalogStore'
 import { withPremiums } from '@/mocks/premiums'
+import { ITEM_TYPES } from '@/mocks/data/catalog'
 import { STORES } from '@/mocks/data/orders'
 import { dayKey, parseDay } from '@/mocks/handlers/orders'
 import { findLibraryPhoto } from '@/mocks/handlers/photos'
+import { allQuotes } from '@/mocks/handlers/quotes'
 import { BRAND_LABELS, DECLINE_LAST4, resolveCustomer } from '@/mocks/handlers/quickCharge'
 import { storedPhone } from '@/mocks/phone'
 import { errorResponse, simulateNetwork } from '@/mocks/utils'
@@ -20,7 +22,7 @@ const money = (c: number) => `$${(c / 100).toFixed(2)}`
 const isInt = (n: unknown, min: number, max: number): n is number => Number.isInteger(n) && (n as number) >= min && (n as number) <= max
 
 /** Checks one cart line against the catalog and prices it there. Returns the order item or an error message. */
-function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
+export function priceLine(line: CreateOrderRequest['lines'][number], index: number): { item: OrderItem; unit: number } | string {
   const n = `Item ${index + 1}`
   if (line?.itemId === 'custom') return priceCustomLine(line, n)
   const found = findCatalogItem(line?.itemId)
@@ -126,7 +128,17 @@ function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): 
   if (tags.length > 10 || tags.some((t) => typeof t !== 'string' || !t.trim() || t.length > 30)) return `${name}: up to 10 tags of 30 characters.`
   const note = line.notes?.specialRequest?.trim() ?? ''
   if (note.length > 500) return `${name}: notes can be at most 500 characters.`
-  const unit = line.custom!.price
+  // Choices from the item type's list may add to the typed price (a value typed by hand adds nothing).
+  const kind = ITEM_TYPES.find((t) => t.name === name)
+  if (variants.some((v) => v.amount !== undefined && (!Number.isInteger(v.amount) || v.amount < 0 || v.amount > 100_000))) {
+    return `${name}: check the size, flavor and other options.`
+  }
+  // A value from the list costs what the list says; a custom one ("Add Custom Size") what was typed for it.
+  const extra = variants.reduce((sum, v) => {
+    const listed = kind?.variants.find((k) => k.name === v.name)
+    return sum + (listed?.values.includes(v.value.trim()) ? (listed.prices?.[v.value.trim()] ?? 0) : (v.amount ?? 0))
+  }, 0)
+  const unit = line.custom!.price + extra
   return {
     unit,
     item: {
@@ -137,6 +149,7 @@ function priceCustomLine(line: CreateOrderRequest['lines'][number], n: string): 
       unitPrice: unit,
       options: [
         ...variants.map((v) => ({ label: v.name, value: v.value.trim() })),
+        ...(line.notes?.inscription?.trim() ? [{ label: 'Inscription', value: line.notes.inscription.trim() }] : []),
         ...(note ? [{ label: 'Notes', value: note }] : []),
         ...(tags.length ? [{ label: 'Tags', value: tags.join(', ') }] : []),
         ...(photos.length ? [{ label: 'Photo', value: photos.map((p) => p!.name).join(', ') }] : []),
@@ -158,13 +171,23 @@ export const itemizedOrderHandlers = [
       return errorResponse(400, 'Request body must be JSON.')
     }
 
-    // ── Lines (priced here; the browser's numbers are only a preview) ──
-    if (!Array.isArray(input.lines) || input.lines.length === 0) return errorResponse(400, 'Add at least one item.')
-    if (input.lines.length > MAX_ORDER_LINES) return errorResponse(400, `An order can have at most ${MAX_ORDER_LINES} items.`)
+    // ── "Create order" on a sent quote: its items at the quoted prices (the lines sent are ignored) ──
+    const quote = input.quoteId === undefined ? null : allQuotes().find((q) => q.id === input.quoteId)
+    if (quote === undefined) return errorResponse(404, 'This quote no longer exists.')
+    if (quote) {
+      if (quote.status !== 'sent' || !quote.quote) return errorResponse(409, 'Only a sent quote can become an order.')
+      if (quote.order) return errorResponse(409, 'This quote has already been ordered.')
+      if (new Date(quote.quote.expiresAt) <= new Date()) return errorResponse(409, 'This quote has expired. Edit it to give it a new expiry date first.')
+    }
+
+    // ── Lines (priced here; the browser's numbers are only a preview). From a quote they're its items, as staff left them. ──
+    const lines = input.lines
+    if (!Array.isArray(lines) || lines.length === 0) return errorResponse(400, 'Add at least one item.')
+    if (lines.length > MAX_ORDER_LINES) return errorResponse(400, `An order can have at most ${MAX_ORDER_LINES} items.`)
     const items: OrderItem[] = []
     let subtotal = 0
     let taxable = 0
-    for (const [i, line] of input.lines.entries()) {
+    for (const [i, line] of lines.entries()) {
       const priced = priceLine(line, i)
       if (typeof priced === 'string') return errorResponse(400, priced)
       items.push(line.taxable === true ? { ...priced.item, taxable: true } : priced.item)
@@ -229,7 +252,7 @@ export const itemizedOrderHandlers = [
     // ── Record it ──
     const db = getDb()
     const customersBefore = db.customers.length
-    const customer = resolveCustomer(c)
+    const customer = !c && quote ? quote.customer : resolveCustomer(c)
     const number = Math.max(0, ...db.orders.map((o) => o.number)) + 1
     const at = (hour: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour).toISOString()
     const payment: OrderPayment = { id: `pay_${crypto.randomUUID()}`, method: p.method, amount: total, paidAt: now.toISOString(), takenBy: getDb().user.name }
@@ -238,7 +261,7 @@ export const itemizedOrderHandlers = [
       id: `ord_${number}`,
       number,
       customer: { id: customer.id, name: customer.name, phone: customer.phone, email: customer.email },
-      type: 'standard',
+      type: quote ? 'custom' : 'standard',
       fulfillment: f.type,
       store,
       delivery:
@@ -260,14 +283,16 @@ export const itemizedOrderHandlers = [
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
       lastPrintedAt: null,
-      instructions: null,
+      instructions: quote?.productionNotes ?? null,
       canceledAt: null,
     }
     db.orders.push(order)
+    if (quote) quote.order = { id: order.id, number: order.number }
     try {
       save()
     } catch (error) {
       db.orders.pop()
+      if (quote) quote.order = null
       db.customers.length = customersBefore
       if (error instanceof StorageFullError) return errorResponse(507, 'Demo storage is full. Reset the demo data from the dev panel.')
       throw error

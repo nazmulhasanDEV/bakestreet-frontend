@@ -1,23 +1,30 @@
-import { useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { parsePhoneNumberFromString } from 'libphonenumber-js'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { ArrowLeft, Pencil, Plus, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, ShoppingBag, TriangleAlert } from 'lucide-react'
 import { ItemOptions } from '@/components/invoice/ItemOptions'
 import { ItemPicker } from '@/components/invoice/ItemPicker'
 import { CustomerSection, PaymentSummary, PaymentTabs, ShippingSection } from '@/components/invoice/InvoiceForm'
-import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, unitPrice, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LineOption, type LastPick } from '@/components/invoice/draft'
+import { CUSTOM_ITEM_ID, draftTotals, EMPTY_NOTES, emptyDraft, newLineId, sameChoices, useCreateDraft, validateInvoice, type InvoiceDraft, type InvoiceLine, type LastPick } from '@/components/invoice/draft'
 import { CustomItemScreen } from '@/components/invoice/CustomItemScreen'
 import { useCreateOrder } from '@/components/invoice/useCreateOrder'
-import { useCatalogCategories } from '@/components/invoice/useCatalog'
+import { useCatalogCategories, useItemTypes } from '@/components/invoice/useCatalog'
 import { QuickChargeDone } from '@/components/quick-charge/QuickChargeDone'
-import { parseFee, phoneE164 } from '@/components/quick-charge/types'
+import { EMPTY_CUSTOMER, parseFee, phoneE164, type CustomerChoice } from '@/components/quick-charge/types'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { bakeryDay } from '@/lib/time'
+import { ApiError } from '@/services/http'
+import { quoteService } from '@/services/quoteService'
+import type { QuoteRequest } from '@/types/quotes'
 import type { CreateOrderRequest } from '@/types/itemizedOrders'
 import type { QuickChargeResponse } from '@/types/quickCharge'
 import { OrderItemLine } from '@/components/orders/OrderItemLine'
+import { asOrderItem, lineOf } from '@/components/invoice/lineItem'
 import { iconButton } from '@/components/ui/DetailSection'
 import { cn } from '@/lib/cn'
-import { needsOptions, type CatalogItem } from '@/types/catalog'
-import type { OrderItem } from '@/types/orders'
+import { needsOptions, type CatalogItem, type CatalogItemType } from '@/types/catalog'
 
 const addButton =
   'flex h-11 items-center justify-center gap-2 rounded text-xs font-medium tracking-wide uppercase transition-colors duration-150 aria-disabled:cursor-default lg:h-9'
@@ -36,39 +43,6 @@ const MODES = {
 
 export type CreateMode = keyof typeof MODES
 
-/** One row per option group, as the saved order has them: a double cake's flavors read "Layer-1: Carrot, Layer-2: Lemon". */
-function choiceRows(options: LineOption[]): { label: string; value: string; priceDelta: number }[] {
-  const rows = new Map<string, { label: string; value: string; priceDelta: number }>()
-  for (const o of options) {
-    const value = o.part ? `${o.part}: ${o.name}` : o.name
-    const row = rows.get(o.groupId)
-    if (row) rows.set(o.groupId, { ...row, value: `${row.value}, ${value}`, priceDelta: row.priceDelta + o.price })
-    else rows.set(o.groupId, { label: o.groupName, value, priceDelta: o.price })
-  }
-  return [...rows.values()]
-}
-
-/** A cart line in the shape the order item row already renders. */
-function asOrderItem(line: InvoiceLine): OrderItem {
-  return {
-    id: line.id,
-    name: line.name,
-    quantity: line.quantity,
-    unitPrice: unitPrice(line),
-    imageUrl: line.imageUrl,
-    options: [
-      ...choiceRows(line.options),
-      // Custom items call it "Notes" (shown to the customer) and carry tags.
-      ...(line.notes.specialRequest ? [{ label: line.custom ? 'Notes' : 'Special Request', value: line.notes.specialRequest }] : []),
-      ...(line.custom?.tags.length ? [{ label: 'Tags', value: line.custom.tags.join(', ') }] : []),
-      ...(line.notes.inscription ? [{ label: 'Inscription', value: line.notes.inscription }] : []),
-      ...(line.photos.length
-        ? [{ label: line.photos[0]!.label, value: line.photos.map((ph) => ph.name).join(', '), ...(line.photoSurcharge ? { priceDelta: line.photoSurcharge } : {}) }]
-        : []),
-    ],
-  }
-}
-
 /** The draft as the API takes it. Call after validateInvoice() passes. */
 function orderRequest(source: CreateOrderRequest['source'], d: InvoiceDraft, payment: CreateOrderRequest['payment']): CreateOrderRequest {
   const s = d.shipping
@@ -85,7 +59,7 @@ function orderRequest(source: CreateOrderRequest['source'], d: InvoiceDraft, pay
       photoIds: l.photos.map((p) => p.id),
       taxable: l.taxable,
       ...(l.custom
-        ? { custom: { name: l.name, price: l.custom.price, tags: l.custom.tags, variants: l.options.map((o) => ({ name: o.groupName, value: o.name })) } }
+        ? { custom: { name: l.name, price: l.custom.price, tags: l.custom.tags, variants: l.options.map((o) => ({ name: o.groupName, value: o.name, amount: o.price })) } }
         : {}),
     })),
     fulfillment:
@@ -107,6 +81,45 @@ function orderRequest(source: CreateOrderRequest['source'], d: InvoiceDraft, pay
     paymentType: 'full',
     payment,
   }
+}
+
+/** The quote's customer in the form's fields: "+16105550142" → US, "6105550142". */
+function customerOf(quote: QuoteRequest): CustomerChoice {
+  const c = quote.customer
+  const parsed = c.phone ? parsePhoneNumberFromString(c.phone) : undefined
+  const [firstName = '', ...rest] = c.name.trim().split(/\s+/)
+  return {
+    ...EMPTY_CUSTOMER,
+    ...(parsed?.country ? { country: parsed.country, phone: parsed.nationalNumber } : {}),
+    firstName,
+    lastName: rest.join(' '),
+    email: c.email ?? '',
+  }
+}
+
+/** "Create order" on a sent quote: its items as editable lines (as on the bakery's app), its customer and its day. */
+function draftFromQuote(d: InvoiceDraft, quote: QuoteRequest, types: CatalogItemType[]): InvoiceDraft {
+  const sent = quote.quote!
+  const day = bakeryDay(quote.eventDate)
+  return {
+    ...d,
+    fromQuote: quote.id,
+    lines: sent.items.map((item) => {
+      const line = lineOf(item, types)
+      // The quote decided the tax: taxable items only count when it collects sales tax.
+      return { ...line, taxable: Boolean(sent.collectTax && line.taxable) }
+    }),
+    customer: customerOf(quote),
+    shipping: { ...d.shipping, type: sent.pickup || !sent.delivery ? 'pickup' : 'delivery', date: day >= bakeryDay() ? day : '' },
+  }
+}
+
+/** Why a quote can't become an order (null when it can). */
+function notOrderable(quote: QuoteRequest): string | null {
+  if (quote.order) return `This quote has already been ordered (order #${quote.order.number}).`
+  if (quote.status !== 'sent' || !quote.quote) return 'Only a sent quote can become an order.'
+  if (new Date(quote.quote.expiresAt) <= new Date()) return 'This quote has expired. Edit it to give it a new expiry date first.'
+  return null
 }
 
 /** "← Back to Breakfast": reopens Pick an Item where the last item came from. */
@@ -131,12 +144,24 @@ export function CreatePage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const mode: CreateMode = params.get('type') === 'order' ? 'order' : 'invoice'
+  // ?quote=…: "Create order" on a sent quote (always an order).
+  const quoteId = params.get('quote')
+  const mode: CreateMode = quoteId || params.get('type') === 'order' ? 'order' : 'invoice'
   const { title, subtitle } = MODES[mode]
-  const [draft, update] = useCreateDraft(mode, (location.state as { newDraft?: string } | null)?.newDraft ?? null)
+  const [draft, update] = useCreateDraft(mode, (location.state as { newDraft?: string } | null)?.newDraft ?? null, quoteId ? `quote.${quoteId}` : undefined)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const createOrder = useCreateOrder()
   const [done, setDone] = useState<QuickChargeResponse | null>(null)
+  const quoteQuery = useQuery({ queryKey: ['quotes', 'detail', quoteId], queryFn: () => quoteService.get(quoteId!), enabled: Boolean(quoteId) })
+  const quote = quoteId ? quoteQuery.data?.quote : undefined
+  const blocked = quote ? notOrderable(quote) : null
+  // Fill the draft from the quote the first time (a refresh keeps what was typed since).
+  const types = useItemTypes()
+  const fillFromQuote = Boolean(quote && !blocked && !done && draft.fromQuote !== quote.id && !types.isPending)
+  useEffect(() => {
+    if (fillFromQuote && quote) update((d) => draftFromQuote(d, quote, types.data?.types ?? []))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fillFromQuote])
 
   // Item screens live in the URL so Back steps out of them one at a time:
   // ?pick=standard (&cat=…) → &item=… (options for a new line) · ?line=… (editing a line).
@@ -207,7 +232,8 @@ export function CreatePage() {
 
   function charge(payment: CreateOrderRequest['payment']) {
     if (!validate({ forCharge: true })) return
-    createOrder.mutate(orderRequest(mode, draft, payment), {
+    const request = orderRequest(mode, draft, payment)
+    createOrder.mutate(quoteId ? { ...request, quoteId } : request, {
       onSuccess: (result) => {
         setDone(result)
         // Charged: this draft is finished, so a refresh can't charge it twice.
@@ -258,7 +284,33 @@ export function CreatePage() {
           <p className="mt-2 text-[15px] leading-6 text-text-muted">{subtitle}</p>
         </header>
 
-        {draft.lastPick ? (
+        {quoteId && quote && !blocked && !done ? (
+          <p role="note" className="flex items-start gap-3 rounded bg-warning-tint px-4 py-3 text-sm leading-6 text-text">
+            <TriangleAlert size={20} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+            The items below have been transferred over from another screen. Be sure to edit items below to ensure all required options have been specified.
+          </p>
+        ) : null}
+
+        {quoteId && !done && (quoteQuery.isPending || quoteQuery.error || blocked) ? (
+          quoteQuery.isPending ? (
+            <div className="space-y-3" aria-busy="true" aria-label="Loading the quote">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          ) : (
+            <section role="alert" className="rounded bg-surface px-6 py-8 text-center">
+              <p className="text-base text-text">{blocked ?? (quoteQuery.error instanceof ApiError ? quoteQuery.error.message : "Couldn't load the quote. Try again.")}</p>
+              <Link
+                to={quote?.order ? `/orders/${quote.order.id}` : `/quotes/${encodeURIComponent(quoteId)}`}
+                className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-accent"
+              >
+                {quote?.order ? `View order #${quote.order.number}` : 'Back to the quote'}
+              </Link>
+            </section>
+          )
+        ) : null}
+
+        {!quoteId && draft.lastPick ? (
           <BackToPicker
             from={draft.lastPick}
             onClick={() =>
@@ -271,7 +323,7 @@ export function CreatePage() {
           />
         ) : null}
 
-        {hasItems ? (
+        {quoteId && (!quote || blocked) ? null : hasItems ? (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[repeat(2,minmax(0,1fr))]">
             <div className="space-y-6">
               <div className="space-y-4">
@@ -366,8 +418,9 @@ export function CreatePage() {
         <QuickChargeDone
           result={done}
           label="Payment complete"
-          newLabel={mode === 'order' ? 'New order' : 'New invoice'}
+          newLabel={quoteId ? 'View order' : mode === 'order' ? 'New order' : 'New invoice'}
           onNewSale={() => {
+            if (quoteId) return navigate(`/orders/${done.order.id}`, { replace: true })
             setDone(null)
             createOrder.reset()
             navigate(`/create?type=${mode}`, { state: { newDraft: `${Date.now()}` } })

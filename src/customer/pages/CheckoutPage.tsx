@@ -87,7 +87,9 @@ function CheckoutForm({ cart }: { cart: Cart }) {
   const slot = slots.some((s) => s.value === time) ? time : ''
   const canDeposit = depositAllowed(day, today)
   const pay = canDeposit ? payment : 'full'
-  const total = cartTotal(cart.lines)
+  const subtotal = cartTotal(cart.lines)
+  const tax = cart.quote?.tax ?? 0
+  const total = subtotal + tax
   const dueNow = pay === 'deposit' ? Math.round(total * DEPOSIT_RATE) : total
   const problems = contactProblems({ date: day, time: slot, firstName, lastName, phone, email })
 
@@ -232,8 +234,14 @@ function CheckoutForm({ cart }: { cart: Cart }) {
           <dl className="text-xs leading-6 tracking-[1px] text-muted uppercase">
             <div className="flex min-h-[25px] gap-6">
               <dt className="flex-1">Subtotal</dt>
-              <dd className="flex-1 text-right">{formatPrice(total)}</dd>
+              <dd className="flex-1 text-right">{formatPrice(subtotal)}</dd>
             </div>
+            {tax ? (
+              <div className="flex min-h-[25px] gap-6">
+                <dt className="flex-1">Sales Tax</dt>
+                <dd className="flex-1 text-right">{formatPrice(tax)}</dd>
+              </div>
+            ) : null}
             <div className="flex min-h-[25px] items-center gap-2">
               <dt className="flex-1">Total (USD)</dt>
               <dd className="text-right">{formatPrice(total)}</dd>

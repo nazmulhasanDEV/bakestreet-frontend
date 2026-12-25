@@ -440,18 +440,110 @@ const ab = (values: string[]) => [...values].sort((x, y) => x.localeCompare(y))
 const SIZE = (values: string[]) => ({ name: 'Size', values: ab(values) })
 const FLAVOR = { name: 'Flavor', values: ab(['Chocolate', 'Vanilla', 'Red Velvet', 'Lemon', 'Carrot', 'Marble', 'Funfetti', 'Strawberry']) }
 const ROUND_SIZES = SIZE(['6"', '8"', '9"', '10"', '12"', '14"'])
+/** A variant whose choices may cost extra per item: [value, cents]. */
+const PRICED = (name: string, choices: [string, number][]) => ({
+  name,
+  values: choices.map(([v]) => v),
+  prices: Object.fromEntries(choices.filter(([, c]) => c).map(([v, c]) => [v, c])),
+})
+// Cupcakes, as the bakery's app shows them.
+const CUPCAKE_FLAVOR = PRICED('Flavor', [
+  ['Carrot', 28], ['Chocolate', 0], ['Coconut', 28], ['Funfetti', 28], ['GF Chocolate', 165], ['GF Chocolate Chips', 165], ['GF Vanilla', 165],
+  ['Lemon', 28], ['Red Velvet', 28], ['Strawberry', 28], ['Vanilla', 0], ['Vanilla w/ Chocolate Chips', 28], ['Vanilla/Blueberry', 28],
+  ['Vegan Chocolate', 165], ['Vegan Vanilla', 165],
+])
+const CUPCAKE_ICING = PRICED('Icing', [
+  ['Chocolate Buttercream (Naturally GF)', 0], ['Coconut w/ Coconut Shavings', 28], ['Cream Cheese', 28], ['Lemon Buttercream', 28], ['Mocha', 28],
+  ['Oreo', 28], ['Peanut Butter', 28], ['Raspberry', 28], ['Strawberry', 28], ['Vanilla Buttercream (Naturally GF)', 0], ['Vegan Vanilla', 55],
+])
 
 /** Item types for Add Custom Item, as the bakery sells them, with the variants each one asks for. */
+// Cake's fillings and icings: the names on the bakery's own menu (as the backend's standard item types).
+// Cake's sizes as in the bakery's app: [name, tier or shape, layers, servings] (as the backend's standard item types).
+const CAKE_SIZE_ROWS: [string, string, number, string][] = [
+  ["4-inch Smash (Single Layer)", 'Smash', 1, '1'],
+  ["4-inch Smash (Double Layer)", 'Smash', 2, '1'],
+  ["6-inch Heart (Single Layer)", 'Heart', 1, '3-5'],
+  ["6-inch Heart (Double Layer)", 'Heart', 2, '4-6'],
+  ["6-inch Heart (Triple Layer)", 'Heart', 3, '7-8'],
+  ["6-inch Round (Single Layer)", '1-Tier', 1, '3-5'],
+  ["6-inch / 10-inch Round (Double Layer)", '2-Tier', 1, '40'],
+  ["6-inch / 8-inch / 10-inch / 12-inch / 14-inch Round (Double Layer)", '5-Tier', 1, '163'],
+  ["6-inch / 8-inch / 10-inch / 12-inch Round (Double Layer)", '4-Tier', 1, '100'],
+  ["6-inch / 8-inch / 10-inch Round (Double Layer)", '3-Tier', 1, '72'],
+  ["6-inch / 8-inch Round (Double Layer)", '2-Tier', 1, '32'],
+  ["6-inch / 9-inch / 12-inch / 14-inch Round (Double Layer)", '4-Tier', 1, '136'],
+  ["6-inch / 9-inch / 12-inch Round (Double Layer)", '3-Tier', 1, '76'],
+  ["6-inch / 9-inch Round (Double Layer)", '2-Tier', 1, '36'],
+  ["6-inch Round (Double Layer)", '1-Tier', 2, '4-6'],
+  ["6-inch (Triple Layer) / 10-inch Round (Triple Layer)", '2-Tier', 1, '55-65'],
+  ["6-inch (Triple Layer) / 8-inch Round (Triple Layer)", '2-Tier', 1, '40'],
+  ["6-inch (Triple Layer) / 9-inch Round (Triple Layer)", '2-Tier', 1, '45'],
+  ["6-inch / 8-inch / 10-inch Round (Triple Layer)", '3-Tier', 1, '120'],
+  ["6-inch / 9-inch / 12-inch Round (Triple Layer)", '3-Tier', 1, '145'],
+  ["6-inch Round (Triple Layer)", '1-Tier', 3, '7-8'],
+  ["8-inch Heart (Single Layer)", 'Heart', 1, '6-8'],
+  ["8-inch Heart (Double Layer)", 'Heart', 2, '10-12'],
+  ["8-inch Heart (Triple Layer)", 'Heart', 3, '15-20'],
+  ["8-inch Round (Single Layer)", '1-Tier', 1, '6-8'],
+  ["8-inch / 10-inch Round (Double Layer)", '2-Tier', 1, '48'],
+  ["8-inch / 12-inch Round (Double Layer)", '2-Tier', 1, '60'],
+  ["8-inch / 9-inch Round (Double Layer)", '2-Tier', 1, '44'],
+  ["8-inch Round (Double Layer)", '1-Tier', 2, '10-12'],
+  ["8-inch (Triple Layer) / 10-inch Round (Triple Layer)", '2-Tier', 1, '65-75'],
+  ["8-inch Round (Triple Layer)", '1-Tier', 3, '15-20'],
+  ["9-inch Round (Single Layer)", '1-Tier', 1, '8-10'],
+  ["9-inch / 12-inch Round (Double Layer)", '2-Tier', 1, '64'],
+  ["9-inch Round (Double Layer)", '1-Tier', 2, '12-15'],
+  ["9-inch Round (Triple Layer)", '1-Tier', 3, '20-25'],
+  ["10-inch Heart (Single Layer)", 'Heart', 1, '10-12'],
+  ["10-inch Heart (Double Layer)", 'Heart', 2, '18-20'],
+  ["10-inch Heart (Triple Layer)", 'Heart', 3, '25-30'],
+  ["10-inch Round (Single Layer)", '1-Tier', 1, '10-12'],
+  ["10-inch Round (Double Layer)", '1-Tier', 2, '18-20'],
+  ["10-inch Round (Triple Layer)", '1-Tier', 3, '25-30'],
+  ["12-inch Round (Single Layer)", '1-Tier', 1, '15-20'],
+  ["12-inch Round (Double Layer)", '1-Tier', 2, '25-30'],
+  ["14-inch Round (Single Layer)", '1-Tier', 1, '20-25'],
+  ["14-inch Round (Double Layer)", '1-Tier', 2, '45-50'],
+  ["16-inch Round (Single Layer)", '1-Tier', 1, '30-35'],
+  ["16-inch Round (Double Layer)", '1-Tier', 2, '60-65'],
+  ["1/4 Sheet (Single Layer)", 'Sheet', 1, '12-15'],
+  ["1/4 Sheet (Double Layer)", 'Sheet', 2, '20-25'],
+  ["1/2 Sheet (Single Layer)", 'Sheet', 1, '25-30'],
+  ["1/2 Sheet (Double Layer)", 'Sheet', 2, '45-50'],
+  ["Full Sheet (Single Layer)", 'Sheet', 1, '60-65'],
+]
+const CAKE_SIZE = {
+  name: 'Size',
+  values: CAKE_SIZE_ROWS.map((r) => r[0]),
+  groups: Object.fromEntries(CAKE_SIZE_ROWS.map((r) => [r[0], r[1]])),
+  details: Object.fromEntries(CAKE_SIZE_ROWS.map(([n, g, layers, servings]) => [n, [g, ...(layers > 1 ? [`${layers} Layers`] : []), `${servings} Servings`].join(' • ')])),
+}
+const CAKE_FLAVOR = {
+  name: 'Flavor',
+  values: ['Carrot', 'Chocolate', 'Coconut', 'Devils Food', 'Funfetti', 'Lemon', 'Oreo', 'Red Velvet', 'Strawberry', 'Vanilla', 'Vanilla w/ Blueberry', 'Vanilla w/ Choc Chips'],
+}
+const CAKE_FILLING = {
+  name: 'Filling',
+  values: ['Chocolate', 'Coconut', 'Cream Cheese', 'Lemon Buttercream', 'Mocha', 'No Filling', 'Oreo', 'Peanut Butter Buttercream', 'Raspberry Buttercream', 'Strawberry Buttercream', 'Vanilla Buttercream', 'Vegan Chocolate', 'Vegan Vanilla'],
+}
+const CAKE_ICING = {
+  name: 'Icing',
+  values: ['Chocolate Buttercream', 'Coconut', 'Cream Cheese', 'Lemon', 'Mocha', 'Oreo', 'Peanut Butter', 'Raspberry', 'Strawberry', 'Vanilla Buttercream'],
+}
+const DIETARY = { name: 'Dietary', values: ['Dairy-free', 'Eggless', 'Gluten-free', 'Nut-free', 'Vegan'], multiple: true }
+
 export const ITEM_TYPES: CatalogItemType[] = (
   [
     ['Brownies', [SIZE(['Single', 'Half Dozen', 'Dozen', 'Tray'])]],
-    ['Cake', [ROUND_SIZES, FLAVOR]],
+    ['Cake', [CAKE_SIZE, CAKE_FLAVOR, CAKE_FILLING, CAKE_ICING, DIETARY]],
     ['Cake Jar', []],
     ['Cake Pops', [SIZE(['Single', 'Half Dozen', 'Dozen'])]],
     // As in the bakery's app: Cheesecake asks for the size only.
     ['Cheesecake', [SIZE(['Jumbo', 'Large', 'Mini', 'Small', 'Standard'])]],
     ['Cookies', [SIZE(['Single', 'Half Dozen', 'Dozen'])]],
-    ['Cupcakes', [SIZE(['Mini', 'Standard', 'Jumbo']), FLAVOR]],
+    ['Cupcakes', [SIZE(['Jumbo', 'Large', 'Mini', 'Small', 'Standard']), CUPCAKE_FLAVOR, CUPCAKE_ICING]],
     ['Custom Cake', [ROUND_SIZES, FLAVOR]],
     ['Dessert Table', [SIZE(['Small (20 guests)', 'Medium (50 guests)', 'Large (100 guests)'])]],
     ['Macarons', [SIZE(['Half Dozen', 'Dozen', 'Box of 24'])]],
@@ -463,12 +555,41 @@ export const ITEM_TYPES: CatalogItemType[] = (
     ['Tiered Cake', [SIZE(['2 Tier', '3 Tier', '4 Tier']), FLAVOR]],
     ['Wedding Cake', [SIZE(['2 Tier', '3 Tier', '4 Tier', '5 Tier']), FLAVOR]],
   ] as const
-).map(([name, variants]) => ({ id: `typ_${slug(name)}`, name, variants: variants.map((v) => ({ name: v.name, values: [...v.values] })) }))
+).map(([name, variants]) => ({
+  id: `typ_${slug(name)}`,
+  name,
+  variants: variants.map((v) => ({ name: v.name, values: [...v.values], ...('prices' in v ? { prices: { ...v.prices } } : {}), ...('multiple' in v ? { multiple: v.multiple } : {}), ...('groups' in v ? { groups: { ...v.groups }, details: { ...v.details } } : {}) })),
+}))
 
 /** Tags for custom items (mostly what goes on the cake), in the bakery's order. */
 export const CUSTOM_ITEM_TAGS: string[] = [
-  '3D Caricature (edible)', '3D Figure (toy)', '3D Figure (edible)', '3D Figure (non-edible)', 'Candy', 'Chocolate Shards',
-  'Cut-Outs (edible)', 'Cut-Outs (non-edible)', 'Decoration (edible)', 'Decoration (non-edible)', 'Drip', 'Edible Glitter',
-  'Edible Image', 'Fondant', 'Fresh Flowers', 'Fresh Fruit', 'Gold Leaf', 'Macarons', 'Ombre', 'Piping', 'Sprinkles',
-  'Sugar Flowers', 'Topper (acrylic)', 'Topper (cardstock)', 'Writing',
+  '3D Caricature (edible)',
+  '3D Figure (toy)',
+  '3D Figure (edible)',
+  '3D Figure (non-edible)',
+  'Candy',
+  'Chocolate Shards',
+  'Cut-Outs (edible)',
+  'Cut-Outs (non-edible)',
+  'Decoration (edible)',
+  'Decoration (non-edible)',
+  'Drip',
+  'Feather',
+  'Flowers (dried)',
+  'Flowers (edible)',
+  'Flowers (fresh)',
+  'Flowers (silk)',
+  'Fruits (fresh)',
+  'Geode',
+  'Lace',
+  'Liquor bottle (mini)',
+  'Macarons',
+  'Pampas',
+  'Photo (edible)',
+  'Rosettes',
+  'Ruffles',
+  'Splash',
+  'Stencil',
+  'Topper (edible)',
+  'Topper (non-edible)',
 ]

@@ -119,8 +119,18 @@ export interface CatalogItemResponse {
 export interface CatalogItemType {
   id: string
   name: string
-  /** What to ask about this kind of item ("Size", "Flavor"…). Values carry no price: the item price is typed in. */
-  variants: { name: string; values: string[] }[]
+  /** What to ask about this kind of item ("Size", "Flavor"…). The item price is typed in; some values add to it,
+   *  per item (`prices`: value → cents, e.g. { Lemon: 28 } shows "Lemon (+$0.28)"). */
+  /** `multiple`: several values can be ticked (Dietary), and none is fine. */
+  variants: {
+    name: string
+    values: string[]
+    prices?: Record<string, Cents>
+    multiple?: boolean
+    /** Cake sizes: each value's filter chip ("2-Tier") and the line under it ("2-Tier • 40 Servings"). */
+    groups?: Record<string, string>
+    details?: Record<string, string>
+  }[]
 }
 
 // GET /api/catalog/item-types

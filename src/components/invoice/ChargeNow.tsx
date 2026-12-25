@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState } from 'react'
 import { CreditCard, Loader2 } from 'lucide-react'
 import { CashPayment } from '@/components/quick-charge/PaymentStep'
+import { SelectField } from '@/components/ui/SelectField'
 import { cardBrand, cardError, cardLength, cvcLength, formatCardNumber, formatExpiry } from '@/components/quick-charge/cards'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/money'
@@ -8,25 +9,6 @@ import { ApiError } from '@/services/http'
 import type { CreateOrderRequest } from '@/types/itemizedOrders'
 
 type Method = 'keyed' | 'cash'
-
-/** Select with its label on the border (as in the design). */
-function OutlinedSelect({ id, label, children, value, onChange }: { id: string; label: string; children: ReactNode; value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="relative">
-      <label htmlFor={id} className="absolute -top-2 left-2.5 z-10 bg-surface px-1 text-[11px] leading-4 text-text-muted">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="block h-14 w-full rounded border border-border bg-surface px-3 text-base text-text outline-none transition-colors duration-150 focus:border-accent md:text-[15px] lg:hover:border-text-faint"
-      >
-        {children}
-      </select>
-    </div>
-  )
-}
 
 function ServerError({ error }: { error: unknown }) {
   if (!error) return null
@@ -168,17 +150,27 @@ export function ChargeNow({ amount, pending, error, onCharge }: ChargeNowProps) 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded bg-surface px-4 pt-6 pb-4 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
-        <OutlinedSelect id={`${id}-method`} label="Payment Method" value={method} onChange={(v) => setMethod(v as Method)}>
-          <option value="keyed">Keyed (manually enter card)</option>
-          <option value="cash">Cash</option>
-        </OutlinedSelect>
-        <OutlinedSelect id={`${id}-type`} label="Payment Type" value="full" onChange={() => {}}>
-          <option value="full">Charge in Full</option>
-          {/* Shown greyed out, as in the bakery's app; deposits aren't set up yet. */}
-          <option value="deposit" disabled>
-            Charge a Deposit
-          </option>
-        </OutlinedSelect>
+        <SelectField
+          id={`${id}-method`}
+          label="Payment Method"
+          value={method}
+          onChange={(v) => setMethod(v as Method)}
+          options={[
+            { value: 'keyed', label: 'Keyed (manually enter card)' },
+            { value: 'cash', label: 'Cash' },
+          ]}
+        />
+        {/* "Charge a Deposit" is greyed out, as in the bakery's app; deposits aren't set up yet. */}
+        <SelectField
+          id={`${id}-type`}
+          label="Payment Type"
+          value="full"
+          onChange={() => {}}
+          options={[
+            { value: 'full', label: 'Charge in Full' },
+            { value: 'deposit', label: 'Charge a Deposit', disabled: true },
+          ]}
+        />
       </div>
 
       {method === 'keyed' ? (

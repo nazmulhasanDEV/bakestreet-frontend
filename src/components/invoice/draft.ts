@@ -101,6 +101,8 @@ export interface InvoiceDraft {
   tab: InvoiceTab
   /** Where the last Standard item was picked from, for "← Back to {category}". Optional for older drafts. */
   lastPick?: LastPick
+  /** "Create order" on a quote: which quote's items were copied in (only once, so removing them sticks). */
+  fromQuote?: string
 }
 
 /** A category, or search results (categoryId null + the search text). */
@@ -156,15 +158,17 @@ function startsFresh(mode: string, token: string | null): boolean {
 }
 
 /** The draft for /create?type=… (invoice and order are kept apart). `newDraftToken` comes from the Create menu. */
-export function useCreateDraft(mode: 'invoice' | 'order', newDraftToken: string | null) {
+export function useCreateDraft(mode: 'invoice' | 'order', newDraftToken: string | null, scope?: string) {
   const defaultTab: InvoiceTab = mode === 'order' ? 'charge' : 'send'
-  const open = () => (startsFresh(mode, newDraftToken) ? emptyDraft(defaultTab) : load(mode, defaultTab))
-  const [state, setState] = useState(() => ({ mode, token: newDraftToken, draft: open() }))
+  // "Create order" from a quote keeps its own draft, apart from the plain Create Order one.
+  const key = scope ? `${mode}.${scope}` : mode
+  const open = () => (startsFresh(key, newDraftToken) ? emptyDraft(defaultTab) : load(key, defaultTab))
+  const [state, setState] = useState(() => ({ mode: key, token: newDraftToken, draft: open() }))
   // Switching between Send Invoice and Create Order, or picking from the Create menu again, while the page stays mounted.
   let draft = state.draft
-  if (state.mode !== mode || state.token !== newDraftToken) {
+  if (state.mode !== key || state.token !== newDraftToken) {
     draft = open()
-    setState({ mode, token: newDraftToken, draft })
+    setState({ mode: key, token: newDraftToken, draft })
   }
 
   useEffect(() => {

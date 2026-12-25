@@ -6,8 +6,9 @@ import { Ban, ChevronLeft, MessageSquareMore, Pencil, Plus, Share2, UserRound } 
 import { CustomerDialog } from '@/components/customers/CustomerDialog'
 import { CustomerChatDialog } from '@/components/orders/CustomerChatDialog'
 import { formatAgo, formatIn } from '@/components/orders/format'
-import { EditQuoteDialog, ShareLinkDialog } from '@/components/quotes/QuoteDialogs'
-import { Accordion, CancelQuote, ProductionNotes, QuotedItems, QuoteHistory, RequestCard } from '@/components/quotes/QuoteSections'
+import { ShareLinkDialog } from '@/components/quotes/QuoteDialogs'
+import { AddQuoteScreen } from '@/components/quotes/AddQuoteScreen'
+import { Accordion, CancelQuote, CancelQuoteDialog, ProductionNotes, QuotedItems, QuoteHistory, RequestCard } from '@/components/quotes/QuoteSections'
 import { Button } from '@/components/ui/Button'
 import { iconButton, Tip } from '@/components/ui/DetailSection'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -23,7 +24,8 @@ export function QuoteDetails() {
   const [customerOpen, setCustomerOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [adding, setAdding] = useState(false)
   const { data, isPending, error, refetch, isRefetching } = useQuery({ queryKey: ['quotes', 'detail', id], queryFn: () => quoteService.get(id) })
 
   let content: ReactNode
@@ -103,15 +105,15 @@ export function QuoteDetails() {
                 <MessageSquareMore size={22} />
               </button>
             </Tip>
-            {sent && quote.status === 'sent' && !expired ? (
+            {/* Also on an expired quote: Edit Quote can give it a new expiry. */}
+            {sent && quote.status === 'sent' && !quote.order ? (
               <Tip label="Edit quote">
-                <button type="button" onClick={() => setEditOpen(true)} aria-label="Edit quote" className={iconButton}>
+                <Link to={`/quotes/${encodeURIComponent(quote.id)}/edit`} aria-label="Edit quote" className={iconButton}>
                   <Pencil size={20} />
-                </button>
+                </Link>
               </Tip>
             ) : null}
             <ShareLinkDialog url={new URL(data.shareUrl, window.location.origin).href} open={shareOpen} onOpenChange={setShareOpen} />
-            {sent ? <EditQuoteDialog quote={quote} sent={sent} open={editOpen} onOpenChange={setEditOpen} /> : null}
             <CustomerChatDialog customer={quote.customer} thread={{ kind: 'quote', id: quote.id }} open={chatOpen} onOpenChange={setChatOpen} />
           </div>
           {pending || !sent ? <RequestCard quote={quote} /> : <QuotedItems sent={sent} eventDate={quote.eventDate} />}
@@ -119,21 +121,38 @@ export function QuoteDetails() {
 
         {pending ? (
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-            <ComingSoonAction label="Reject quote" icon={<Ban size={18} />} tone="danger" />
-            <ComingSoonAction label="Add quote" icon={<Plus size={18} />} tone="primary" />
+            <button type="button" onClick={() => setRejectOpen(true)} className={cn(actionButton.danger, 'cursor-pointer')}>
+              <Ban size={18} aria-hidden />
+              Reject quote
+            </button>
+            <button type="button" onClick={() => setAdding(true)} className={cn(actionButton.primary, 'cursor-pointer')}>
+              <Plus size={18} aria-hidden />
+              Add quote
+            </button>
+            <CancelQuoteDialog quote={quote} open={rejectOpen} onOpenChange={setRejectOpen} />
+            {adding ? <AddQuoteScreen quote={quote} onClose={() => setAdding(false)} /> : null}
           </div>
         ) : (
           <>
-            {quote.status === 'sent' && !expired ? (
+            {quote.order ? (
               <div>
-                <ComingSoonAction label="Create order" icon={null} tone="primary" />
+                <Link to={`/orders/${quote.order.id}`} className={actionButton.primary}>
+                  View order #{quote.order.number}
+                </Link>
+                <p className="mt-1.5 text-center text-xs text-text-muted">This quote has been ordered.</p>
+              </div>
+            ) : quote.status === 'sent' && !expired ? (
+              <div>
+                <Link to={`/create?type=order&quote=${encodeURIComponent(quote.id)}`} className={actionButton.primary}>
+                  Create order
+                </Link>
                 <p className="mt-1.5 text-center text-xs text-text-muted">
                   Convert this quote to a confirmed order by taking a payment. Ideal for customers in-store or over the phone.
                 </p>
               </div>
             ) : null}
             <div className="space-y-4 pt-6">
-              {quote.status === 'sent' ? (
+              {quote.status === 'sent' && !quote.order ? (
                 <Accordion title="Other Actions">
                   <div className="px-0 sm:px-4">
                     <CancelQuote quote={quote} />
@@ -175,23 +194,9 @@ export function QuoteDetails() {
   )
 }
 
-/** Actions whose screens come next (reject / add a quote, create an order). */
-function ComingSoonAction({ label, icon, tone }: { label: string; icon: ReactNode; tone: 'danger' | 'primary' }) {
-  return (
-    <Tip label={`${label}: coming soon`}>
-      <button
-        type="button"
-        aria-disabled="true"
-        aria-label={`${label} (coming soon)`}
-        className={
-          tone === 'danger'
-            ? 'flex h-11 w-full items-center justify-center gap-2 rounded border border-danger/50 bg-surface text-sm font-medium tracking-wide text-danger uppercase transition-colors duration-150 aria-disabled:cursor-default lg:h-10 lg:hover:bg-danger-tint'
-            : 'flex h-11 w-full items-center justify-center gap-2 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 aria-disabled:cursor-default lg:h-10 lg:hover:bg-accent-hover'
-        }
-      >
-        {icon}
-        {label}
-      </button>
-    </Tip>
-  )
+const actionButton = {
+  danger:
+    'flex h-11 w-full items-center justify-center gap-2 rounded border border-danger/50 bg-surface text-sm font-medium tracking-wide text-danger uppercase transition-colors duration-150 active:bg-danger-tint aria-disabled:cursor-default lg:h-10 lg:hover:bg-danger-tint',
+  primary:
+    'flex h-11 w-full items-center justify-center gap-2 rounded bg-accent text-sm font-medium tracking-wide text-white uppercase shadow-sm transition-colors duration-150 active:bg-accent-hover aria-disabled:cursor-default lg:h-10 lg:hover:bg-accent-hover',
 }

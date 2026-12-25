@@ -1,3 +1,4 @@
+import type { CreateOrderLine } from '@/types/itemizedOrders'
 import type { Cents } from '@/types/domain'
 import type { OrderItem, OrderMessage } from '@/types/orders'
 
@@ -18,10 +19,27 @@ export interface SentQuote {
   /** After this the customer can no longer accept it. */
   expiresAt: string
   /** What's quoted (same shape as order items, so it carries straight into an order). */
-  items: OrderItem[]
+  items: QuotedItem[]
+  /** "Collect Sales Tax": tax on the taxable items, included in `total`. */
+  collectTax?: boolean
+  tax?: Cents
   /** How the customer may receive it. */
   pickup: boolean
   delivery: boolean
+}
+
+/** An item as Create Order takes it, kept on the quote so Edit Quote can open it again. */
+export type QuoteLine = Omit<CreateOrderLine, 'options' | 'photoIds'> & {
+  options?: (CreateOrderLine['options'][number] & { groupName?: string; part?: string })[]
+  photoIds?: string[]
+  /** For show when it's opened again (the server prices from photoIds). */
+  photos?: { id: string; name: string; url: string; label: string }[]
+  photoSurcharge?: Cents
+}
+
+export interface QuotedItem extends OrderItem {
+  /** Missing on quotes sent before Edit Quote kept it. */
+  line?: QuoteLine
 }
 
 export interface QuoteRequest {
@@ -47,7 +65,20 @@ export interface QuoteRequest {
   productionNotes: string | null
   canceledAt?: string
   canceledBy?: string
+  /** Why staff canceled it. */
+  cancelReason?: CancelReason | null
+  /** With "Unable to fulfill": the note sent to the customer. */
+  cancelNote?: string | null
+  /** The order made from this quote (by staff, or paid on the website). Only on GET /api/quotes/:id and edits. */
+  order?: { id: string; number: number } | null
 }
+
+/** The choices of the "Cancel Quote" dialog. */
+export const CANCEL_REASONS = ['Duplicate', 'Rejected by customer', 'Unable to fulfill'] as const
+export type CancelReason = (typeof CANCEL_REASONS)[number]
+
+/** How long the customer has to accept a sent quote. */
+export const QUOTE_DAYS = 30
 
 // GET /api/quotes?view=pending → requests still waiting for a quote, soonest event first
 // GET /api/quotes?view=active  → quotes sent that haven't expired, soonest event first
@@ -79,13 +110,46 @@ export interface SendQuoteMessageResponse {
 export interface UpdateQuoteRequest {
   productionNotes?: string | null
   items?: { id?: string; name: string; quantity: number; unitPrice: Cents }[]
+  /** "Edit Quote": every item, new or changed ones priced like Create Order; untouched ones kept as quoted. */
+  lines?: ((QuoteLine & { quoteItemId?: string }) | { quoteItemId: string; keep: true; quantity: number })[]
+  collectTax?: boolean
+  /** ISO date and time. */
+  expiresAt?: string
   /** YYYY-MM-DD */
   eventDate?: string
   pickup?: boolean
   delivery?: boolean
 }
 
-// POST /api/quotes/:id/cancel → { quote }   (sent quotes only)
+// POST /api/quotes/:id/cancel (body: { reason?, note? }) → { quote }   (rejects a pending request or withdraws a sent quote)
+export interface CancelQuoteRequest {
+  reason?: CancelReason
+  /** With "Unable to fulfill": sent to the customer as a message from the bakery. */
+  note?: string
+}
+
+/** The reason that asks for a note to the customer. */
+export const UNABLE_TO_FULFILL: CancelReason = 'Unable to fulfill'
+export const CANCEL_NOTE_MAX_LENGTH = 1000
+
+// POST /api/quotes/:id/send → { quote }   ("Add Quote" on a pending request: priced like "+ Custom item")
+export interface SendQuoteRequest {
+  items: {
+    /** The item type, e.g. "Cake". */
+    name: string
+    /** The typed price; the server adds what the chosen variants cost. */
+    price: Cents
+    quantity: number
+    /** `amount`: what a custom option ("Add Custom Size") adds; list values cost what the list says. */
+    variants: { name: string; value: string; amount?: Cents }[]
+    /** Shown to the customer. */
+    note: string
+    /** Written on the cake. */
+    inscription?: string
+    /** Decor tags ("Drip", "Topper (edible)"…). */
+    tags?: string[]
+  }[]
+}
 
 export const PRODUCTION_NOTES_MAX_LENGTH = 2000
 

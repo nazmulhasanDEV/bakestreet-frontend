@@ -8,7 +8,7 @@ export function useCreateOrder() {
   return useMutation({
     mutationFn: (input: CreateOrderRequest) => itemizedOrderService.create(input),
     onSuccess: () => {
-      for (const key of [['orders'], ['dashboard'], ['notifications'], ['customers']]) {
+      for (const key of [['orders'], ['dashboard'], ['notifications'], ['customers'], ['quotes']]) {
         void queryClient.invalidateQueries({ queryKey: key })
       }
     },
